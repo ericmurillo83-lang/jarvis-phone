@@ -94,6 +94,7 @@ class Phone:
         self.gone = False           # iCTRL is off: nothing more to do or to switch off (each try would take 2.6 s)
         self.found = []             # what it played or opened: a song or video title is never a question
         self.title = None           # the answer is something to read in the Jarvis app, under this heading
+        self.ahead = None           # the first step, if the AI at home could already think about it
 
     def _answers(self, host):
         try:
@@ -264,6 +265,41 @@ def ask(messages):
     return house(messages) if BRAIN == "home" else brains.ask(WHO, BRAIN, messages, JOB)
 
 
+NOTHING_YET = ["(nothing listed on the Home Screen; use open)"]
+
+
+def picture(instruction, history=(), front="Home Screen", listed=NOTHING_YET):
+    """What the brain gets to see before it picks the next step."""
+    return [{"role": "system", "content": (ROOT / "pc/prompt.txt").read_text("utf-8")}, {"role": "user", "content": "\n".join(
+        [f"Instruction: {instruction}", "Steps already taken:" if history else "Steps already taken: none", *history,
+         f"Apps you may open: {', '.join(ALLOWED)}", f"App now: {front}", "On the screen, top to bottom:", *listed])}]
+
+
+def home_is_ready():
+    return config.get("model") in (home_ai.models() or [])
+
+
+class Ahead(threading.Thread):
+    """The first step, worked out while phone control is still coming on. The first picture never shows the phone, so it can't
+    be out of date. Only for the AI at home: a paid one would cost money for a request that may still be dropped."""
+
+    def __init__(self, instruction):
+        super().__init__(daemon=True)
+        self.instruction, self.got = instruction, None
+        self.start()
+
+    def run(self):
+        try:
+            if home_is_ready():
+                self.got = house(picture(self.instruction))
+        except Exception:                                   # then it is simply asked again, and any trouble is told there
+            pass
+
+    def take(self):
+        self.join()
+        return self.got if self.got and self.got.get("text") else None
+
+
 def sum_up(how, words):
     """The email in plain words. Always the AI at home, whoever does the rest."""
     got = house([{"role": "system", "content": how}, {"role": "user", "content": words}], room=600)
@@ -342,6 +378,28 @@ def single(instruction):
     return not re.search(r"\b(and|then|also|after)\b|[,;&]", instruction, re.I)
 
 
+def whole_plan(instruction, actions):
+    """Only songs, videos and texts were asked for, and the brain listed every one: do them in a row, without asking it in between."""
+    steps = [(v, str(a).lower()) for v, a in actions if v != "done"]
+    if len(steps) < 2 or len(set(steps)) != len(steps) or not {v for v, _ in steps} <= {"play", "watch", "text"}:
+        return False
+    rest = instruction
+    for verb, arg in actions:                               # an "and" inside the message is not another thing to do
+        if verb == "text":
+            words = arg and skills.said_exactly(instruction, *arg, contact(arg[0]))
+            if not words:
+                return False
+            rest = rest.replace(words, " it ")
+    return len([p for p in re.split(r"[,;&]|\b(?:and|then|also|after that)\b", rest, flags=re.I) if p.strip(" .!?")]) == len(steps)
+
+
+def taken_over(phone, unopened):
+    """Something is in front that this job didn't open: the phone is being used by hand. A song that isn't on Apple's list fails
+    before anything is opened, so then the Jarvis app is still there."""
+    front = phone.call("page_source", visible_only=True, max_children=5).get("bundle_id")
+    return front not in (skills.YT, skills.MUSIC, skills.SMS, HOME) and not (unopened and front == JARVIS)
+
+
 def still_there(phone, app, name, e, width, height):
     """The brain takes seconds to answer. Is the same thing still in the same place just before the tap?"""
     page = phone.call("page_source", visible_only=True, max_children=50)
@@ -408,7 +466,7 @@ def job(phone, stop, instruction):
 
 
 def steps(phone, stop, instruction, did):
-    system, history, still, began = (ROOT / "pc/prompt.txt").read_text("utf-8"), [], 0, time.time()
+    history, still, began = [], 0, time.time()
     most_steps, most_seconds = brains.limits(BRAIN)
     thinker = "the AI at home" if BRAIN == "home" else brains.PAID[BRAIN][0]
 
@@ -427,7 +485,7 @@ def steps(phone, stop, instruction, did):
     app, front = HOME, "Home Screen"        # until it opens an app itself, whatever is on screen is not read or touched
     for step in range(1, most_steps + 1):
         check()
-        names, lines = {}, ["(nothing listed on the Home Screen; use open)"]
+        names, lines = {}, NOTHING_YET
         if app != HOME:
             page = phone.call("page_source", visible_only=True, max_children=50)
             app = page.get("bundle_id") or app
@@ -441,9 +499,8 @@ def steps(phone, stop, instruction, did):
             front = next((k for k, v in ALLOWED.items() if v == app), "Home Screen")
         check()
         t = time.time()
-        got = ask([{"role": "system", "content": system}, {"role": "user", "content": "\n".join(
-            [f"Instruction: {instruction}", "Steps already taken:" if history else "Steps already taken: none", *history,
-             f"Apps you may open: {', '.join(ALLOWED)}", f"App now: {front}", "On the screen, top to bottom:", *lines])}])
+        ahead = phone.ahead.take() if step == 1 and getattr(phone, "ahead", None) else None
+        got = ahead or ask(picture(instruction, history, front, lines))
         if "error" in got:
             raise Ended(f"{thinker} didn't answer ({got['error']})" if BRAIN == "home" else got["error"])
         actions = parse(got["text"])
@@ -452,6 +509,7 @@ def steps(phone, stop, instruction, did):
         if not actions:
             raise Ended(f"{thinker} gave no usable step")
         acted = changed = noted = False
+        planned = whole_plan(instruction, actions)
         for i, (verb, arg) in enumerate(actions):
             check()
             if app == HOME and verb in ("tap", "type", "scroll", "back"):
@@ -459,7 +517,9 @@ def steps(phone, stop, instruction, did):
                 break
             if verb == "confirm":
                 raise Ended(f"this needs your OK first: {arg}")
-            if acted and verb in ("open", "play", "watch", "text", "email", "draft"):
+            if planned and verb == "done":
+                break
+            if acted and not planned and verb in ("open", "play", "watch", "text", "email", "draft"):
                 break                                       # look at what the taps did before leaving this app
             if verb in ("note", "say") and not acted:       # it has made up answers it couldn't see yet (58 x 12 = "700")
                 shown = numbers(" ".join([*(n for n, e in names.items() if e["kind"] != "Key"), *did.values()]))
@@ -508,6 +568,8 @@ def steps(phone, stop, instruction, did):
                     return result
                 history.append(f"- finished: {result}")
                 app, front, changed = HOME, "Home Screen", True
+                if planned:
+                    continue
                 break
             if verb in ("email", "draft"):
                 if not arg:
@@ -529,16 +591,23 @@ def steps(phone, stop, instruction, did):
                 break
             if verb in ("play", "watch"):
                 tell("step", f"Finding {arg}")
-                if verb == "play":
-                    result = skills.play_music(hands, arg)
-                else:
-                    result = skills.open_video(hands, arg)
+                try:
+                    result = skills.play_music(hands, arg) if verb == "play" else skills.open_video(hands, arg)
+                    phone.found.append(result)
+                    history.append(f"- finished: {result}")
+                except Stopped:
+                    raise
+                except Ended as e:                          # the other things can still be done, and this one is told at the end
+                    if single(instruction) or phone.gone or taken_over(phone, verb == "play" and not did):
+                        raise
+                    result, phone.title = str(e)[:1].upper() + str(e)[1:], "One part didn't work"
+                    history.append(f'- {verb} "{arg}" did not work. Leave it and go on with the next part')
                 did[verb, arg.lower()] = result
-                phone.found.append(result)
-                history.append(f"- finished: {result}")
                 if single(instruction):
                     return result                           # one thing was asked and it is done; no need to ask the brain
                 app, front, changed = HOME, "Home Screen", True
+                if planned:
+                    continue
                 break
             if verb == "open" and (use := FIXED.get(arg.lower())):
                 history.append(f"- {arg} can't be opened with open. Use: {use}")
@@ -595,7 +664,7 @@ def steps(phone, stop, instruction, did):
                 changed = True
                 history.append(f'- typed "{arg}"')
             break
-        if not acted and did and not noted:
+        if planned or not acted and did and not noted:
             return ". ".join(did.values())
         still = 0 if changed else still + 1
         if still >= 3:
@@ -656,6 +725,11 @@ def listen(said, phone, stop):
             stop.hit.set()
 
 
+def told_to_go(said):
+    """Wait until phone control is on. False if the request was dropped, or if hands_server.py is gone."""
+    return next((line == "go" for line in said if line in ("go", "stop")), False)
+
+
 def main():
     global EVENTS, BRAIN, WHO
     ap = argparse.ArgumentParser()
@@ -663,6 +737,7 @@ def main():
     ap.add_argument("--send-ready", action="store_true", help="the owner said yes: send the text given as JSON on stdin")
     ap.add_argument("--keep-on", action="store_true", help="leave iCTRL running afterwards")
     ap.add_argument("--from-app", action="store_true", help="asked from the Jarvis app, which shows the answer")
+    ap.add_argument("--hold", action="store_true", help="think about the first step, but leave the phone alone until a line on stdin says go")
     ap.add_argument("--events", action="store_true", help="print one JSON line per step")
     ap.add_argument("--who", default="me", help="whose choices and keys to use")
     ap.add_argument("--brain", default="home", choices=["home", *brains.PAID])
@@ -673,15 +748,23 @@ def main():
         ap.error("say what to do")
     said = lines()                                          # from the app: its first line is the text waiting for a yes, or null
     ready_text = json.loads(next(said, "") or "null") if a.from_app or a.send_ready else None
+    ahead = None
+    if a.hold:
+        ahead = Ahead(a.instruction) if BRAIN == "home" else None
+        if not told_to_go(said):
+            if ahead:
+                ahead.join(15)
+            return
     phone, stop, began, ok = Phone(), VolumeStop(), time.time(), False
     phone.in_app, phone.may_send = a.from_app, brains.choices(WHO)["texts"] == "send"
+    phone.ahead = ahead
     answer = None
     if a.from_app:
         threading.Thread(target=listen, args=(said, phone, stop), daemon=True).start()
     try:
         phone.start()
         stop.start()
-        if BRAIN == "home" and not a.send_ready and config.get("model") not in (home_ai.models() or []):    # with the phone in hand, so that it is still switched off
+        if BRAIN == "home" and not a.send_ready and not home_is_ready():    # with the phone in hand, so that it is still switched off
             raise Ended("the AI on your PC isn't ready. Check that Ollama is running")
         # the button watch gets ready while the brain thinks about its first step (Wi-Fi or cable only)
         ready = stop.ready.wait(0.1 if a.from_app or phone.route == "tailscale" else 12)

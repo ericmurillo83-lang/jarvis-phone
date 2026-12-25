@@ -59,6 +59,30 @@ for drops, taps in ((0, 0), (1, 1)):                     # straight in when the 
     phone = Messages(people, keys=True, drops=drops)
     hands = Hands(phone, types.SimpleNamespace(hit=types.SimpleNamespace(is_set=lambda: False)), 402, 874)
     assert send_text(hands, "Cousin Alex", "Happy birthday") == "Sent to Cousin Alex: Happy birthday" and (phone.sent, phone.to_taps) == (1, taps), (drops, phone.to_taps)
+# iOS fills in whoever's conversation was open last: the right person needs no typing, anybody else is never sent to
+class Filled(Messages):
+    """The To box already has a name; the words turn up a moment later."""
+    def __init__(self, who, late=0, extra=""): super().__init__(people); self.who, self.late, self.extra, self.steps = who, late, extra, []
+    def call(self, method, **p):
+        self.steps.append(method)
+        if method == "clear_text": self.who = None
+        if self.who is None: return super().call(method, **p)
+        if method == "open_url": self.words = self.body = skills.urllib.parse.unquote(p["url"].split("body=")[1])
+        if method == "tap" and p["y"] > 520: self.sent += 1
+        if method != "page_source": return {}
+        if self.sent: return {"bundle_id": skills.SMS, "source": "StaticText, label: 'x', {{0, 0}, {50, 50}}"}
+        self.late -= 1
+        return {"bundle_id": skills.SMS, "source": "\n".join([
+            f"TextField, label: 'To:', id: 'To:', value: '{self.who}{self.extra}', {{{{30, 142}}, {{347, 54}}}}", f"Button, label: '{self.who}', {{{{54, 155}}, {{121, 26}}}}",
+            *([f"Button, label: '{self.extra[2:]}', {{{{180, 155}}, {{121, 26}}}}"] if self.extra else []),
+            f"TextField, label: 'iMessage', id: 'messageBodyField', value: '{self.words if self.late < 0 else ''}', {{{{79, 514}}, {{262, 43}}}}", "Button, label: 'Send', id: 'sendButton', {{341, 521}, {38, 28}}"])}
+for who, late, extra, typed in (("Cousin Alex", 0, "", False), ("Cousin Alex , +16615550100", 3, "", False), ("Alex mom", 0, "", True), ("Cousin Alex", 0, ", Loki", True)):
+    phone = Filled(who, late, extra)
+    done = send_text(Hands(phone, types.SimpleNamespace(hit=types.SimpleNamespace(is_set=lambda: False)), 402, 874), "Cousin Alex", "Happy birthday")
+    assert done == "Sent to Cousin Alex: Happy birthday" and phone.sent == 1 and ("type" in phone.steps) == typed, (who, extra, phone.steps)
+phone = Filled("Cousin Alex", 99)
+try: send_text(Hands(phone, types.SimpleNamespace(hit=types.SimpleNamespace(is_set=lambda: False)), 402, 874), "Cousin Alex", "Happy birthday"); raise SystemExit("sent without its words")
+except Ended as e: assert "sent nothing" in str(e) and not phone.sent
 said, sent = text("Cousin Alex", "Happy birthday", contacts=people, stuck=True); assert sent == 1 and "Check your messages" in said
 
 assert agent.parse('text "my cousin" "Happy birthday"') == [("text", ("my cousin", "Happy birthday"))] and agent.parse("text my cousin hi") == [("text", None)]
@@ -141,7 +165,9 @@ class YouTube:
         if method == "tap": self.taps.append(p["y"]); self.page = self.opens
         if method != "page_source" or p.get("bundle_id"): return {}
         row = f"Cell, label: '{his['label']}', {{{{0, {self.y}}}, {{402, 320}}}}"
-        shown = {"list": row, "video": "StaticText, label: 'Desk', {{0, 300}, {402, 40}}", "upload": "StaticText, label: 'Upload video', {{0, 60}, {402, 40}}"}[self.page]
+        shown = {"list": row, "video": "StaticText, label: 'Desk', {{0, 300}, {402, 40}}", "upload": "StaticText, label: 'Upload video', {{0, 60}, {402, 40}}",
+                 "ad": "Button, label: 'Visit advertiser', {{270, 60}, {110, 40}}\nStaticText, label: 'Kalshi', {{0, 300}, {402, 40}}", "panel": "StaticText, label: 'Sponsored', {{0, 260}, {90, 20}}\nButton, label: 'Install', {{200, 380}, {180, 40}}",
+                 "ads in the list": row + "\nStaticText, label: 'Sponsored', {{0, 60}, {90, 20}}\nButton, label: 'Learn more', {{200, 80}, {180, 40}}"}[self.page]
         return {"bundle_id": skills.YT, "source": shown}
 
 
@@ -149,7 +175,9 @@ still = types.SimpleNamespace(hit=types.SimpleNamespace(is_set=lambda: False))
 tube = YouTube("video"); assert skills.open_video(Hands(tube, still, 402, 874), "Peter McKinnon") == "Opened Desk" and tube.taps == [460]
 tube = YouTube("video"); tube.y = 2000                            # further down than the first screen
 assert skills.open_video(Hands(tube, still, 402, 874), "Peter McKinnon") == "Opened Desk" and tube.taps == [460]
-for wrong in ("upload", "list"):
+for covered in ("ad", "panel"):                          # an ad's own panel can cover the title of a video that is playing
+    assert skills.open_video(Hands(YouTube(covered), still, 402, 874), "Peter McKinnon") == "Opened Desk", covered
+for wrong in ("upload", "list", "ads in the list"):
     try: skills.open_video(Hands(YouTube(wrong), still, 402, 874), "Peter McKinnon"); raise SystemExit("called a miss a success")
     except Ended as e: assert "couldn't see the video open" in str(e)
 if "--live" in sys.argv:

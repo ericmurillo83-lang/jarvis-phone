@@ -181,8 +181,9 @@ def open_video(hands, want):
     hands.go("youtube://www.youtube.com/results?search_query=" + urllib.parse.quote(want), YT)
     found, spot = find_video(hands, want)
     title = re.split(r" - \d+ (?:hours?|minutes?|seconds?)\b", found["label"])[0]
-    hands.call("tap", x=spot[0], y=spot[1], settle=True)
-    hands.until(YT, lambda es: is_open(es, title), "the video open after I tapped it", tries=10)
+    hands.call("tap", x=spot[0], y=spot[1])                 # not settle: an ad starts moving at once and it would wait for that
+    time.sleep(0.6)
+    hands.until(YT, lambda es: is_open(es, title), "the video open after I tapped it", tries=12)
     return "Opened " + title[:90]
 
 
@@ -193,10 +194,20 @@ def press_point(e, height):
     return (round(x + w / 2), round(top + (bottom - top) / 2)) if bottom - top >= 90 else None
 
 
+# what only the player says while an ad runs before the video, and what the ad's own panel over the title can say
+AD = re.compile(r"visit advertiser|skip(?: ads?)?$|skip in \d|sponsored\b.*\b\d of \d|ad \d of \d", re.I)
+PANEL = re.compile(r"visit advertiser|sponsored|skip|learn more|install|shop now|sign up|close", re.I)
+
+
 def is_open(elements, title):
+    """The video's own page is up. An ad can slide a panel over the title, so its player counts too."""
     labels = [e["label"] for e in elements]
-    return not any(t.startswith("Upload video") for t in labels) and any(
-        t.startswith(title[:30]) and "play video" not in t.lower() for t in labels)
+    if any(t.startswith("Upload video") for t in labels):
+        return False
+    named = [t for t in labels if t.startswith(title[:30])]
+    if any("play video" not in t.lower() for t in named) or any(AD.match(t) for t in labels):
+        return True
+    return not named and any(PANEL.match(t) for t in labels) and not any("play video" in t.lower() for t in labels)
 
 
 # ---- Messages
@@ -379,7 +390,11 @@ def send_text(hands, to, words, about_to_send=lambda: None):
     box = hands.until(SMS, lambda es: next((e for e in es if is_to(e)), None), "the To box")
     top, low = box["frame"][1], box["frame"][1] + box["frame"][3]
     keyboard_up = lambda es: sum(e["kind"] == "Key" and len(e["label"]) == 1 for e in es) >= 20
-    for turn in range(4):
+    # iOS fills in the person of the conversation that was open last. If that is already the right one, there is
+    # nothing to type; the checks before Send are the same.
+    already = re.fullmatch(r"To: \((.*)\)", box["label"])
+    already = bool(already and is_chip(already[1].strip(), to))
+    for turn in range(0 if already else 4):
         # A new message starts in the To box. Tapping it again opens the Paste menu and loses the first letter typed.
         if turn or box["label"] != "To:" or not any(keyboard_up(hands.see(SMS)) or time.sleep(0.4) for _ in range(5)):
             hands.call("tap", x=250, y=center(box)[1], settle=True)
@@ -391,16 +406,22 @@ def send_text(hands, to, words, about_to_send=lambda: None):
         if typed and re.fullmatch(rf"To: \({first}\)", typed[0], re.I):
             break
     else:
-        raise Ended("the name wouldn't type properly, so I sent nothing")
-    rows = hands.until(SMS, lambda es: [e for e in es if e["kind"] == "Cell" and center(e)[1] > low and is_person(e["label"], to)],
-                       f"a contact named exactly {to}, so I sent nothing", tries=8)
-    if len(rows) != 1:
-        raise Ended(f"{to} came up {len(rows)} times, so I sent nothing")
-    hands.tap(rows[0], settle=True)
-    now = hands.see(SMS)
-    chips = [e["label"] for e in now if e["kind"] == "Button" and top <= center(e)[1] <= low and e["id"] != "ComposeRecipientAddButton"]
-    body = [e["label"] for e in now if e["id"] == "messageBodyField"]
-    send = [e for e in now if e["id"] == "sendButton"]
+        if not already:
+            raise Ended("the name wouldn't type properly, so I sent nothing")
+    if not already:
+        rows = hands.until(SMS, lambda es: [e for e in es if e["kind"] == "Cell" and center(e)[1] > low and is_person(e["label"], to)],
+                           f"a contact named exactly {to}, so I sent nothing", tries=8)
+        if len(rows) != 1:
+            raise Ended(f"{to} came up {len(rows)} times, so I sent nothing")
+        hands.tap(rows[0], settle=True)
+    for _ in range(8 if already else 1):                    # the words arrive a moment after the name
+        now = hands.see(SMS)
+        chips = [e["label"] for e in now if e["kind"] == "Button" and top <= center(e)[1] <= low and e["id"] != "ComposeRecipientAddButton"]
+        body = [e["label"] for e in now if e["id"] == "messageBodyField"]
+        send = [e for e in now if e["id"] == "sendButton"]
+        if len(chips) == len(body) == len(send) == 1 and is_body(body[0], words):
+            break
+        time.sleep(0.4)
     if len(chips) != 1 or not is_chip(chips[0], to):
         raise Ended("the person in the To box didn't check out, so I sent nothing")
     if len(body) != 1 or not is_body(body[0], words) or len(send) != 1:

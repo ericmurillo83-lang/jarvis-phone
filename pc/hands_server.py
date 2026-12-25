@@ -5,8 +5,9 @@
 Tailscale Serve is what lets the phone reach it, on your own private network only.
 Every request needs the phone's own key; link_phone.py gives the phone a one-time code to fetch it.
 
-/ask only decides: a request that needs the phone is held until /go, so phone control comes on for nothing else. /wait
-answers when a job is over, which wakes the app to clear its badge. /settings is the app's settings screen (brains.py).
+/ask only decides: a request that needs the phone is held until /go, so phone control comes on for nothing else.
+Meanwhile agent.py already thinks about the first step (--hold), without touching the phone. /wait answers when a job is over,
+which wakes the app to clear its badge. /settings is the app's settings screen (brains.py).
 An /ask without "app": "2" starts at once; phone control has to be on already.
 Requests, steps and answers are kept in memory, only for the latest job. Finished requests are kept in data/used.json for the
 suggestions (never texts or emails).
@@ -71,10 +72,10 @@ class Jobs:
         self.stopping, self.now = False, dict(NOTHING)
 
     @staticmethod
-    def agent(text, who):
+    def agent(text, who, hold=False):
         """How to start agent.py. No text: send the one that just got its yes."""
         brain = "home" if text is None else brains.choices(who)["brain"]
-        return [PYTHON, "-B", str(ROOT / "pc/agent.py"), "--events", "--from-app", "--who", str(who), "--brain", brain,
+        return [PYTHON, "-B", str(ROOT / "pc/agent.py"), "--events", "--from-app", *(["--hold"] if hold else []), "--who", str(who), "--brain", brain,
                 *(["--send-ready"] if text is None else ["--", text])]
 
     def seen_by(self, who):
@@ -91,7 +92,7 @@ class Jobs:
         with self.lock:
             if self.now["state"] == "working":
                 return None
-            self.held = None
+            self.drop()
             self.fresh(who, "working", step="Starting", phone=True)
             return self.start(text, who, plain=True)
 
@@ -100,7 +101,8 @@ class Jobs:
         with self.lock:
             if self.now["state"] == "working":
                 return None
-            self.held, ready = None, self.ready_for(who)
+            self.drop()
+            ready = self.ready_for(who)
             yes = bool(YES.fullmatch(text))
             if not yes:
                 self.waiting = None                         # yes, or gone with the next request
@@ -113,7 +115,11 @@ class Jobs:
             if not yes and (stuck := brains.trouble(who)):
                 return self.fresh(who, "failed", title="Not yet", answer=stuck)
             job = self.fresh(who, "needs_phone", phone=True)
-            self.held = {"id": job["id"], "text": text, "who": who, "at": time.time()}
+            # a yes needs no thinking; anything else gets a head start while phone control comes on
+            self.held = {"id": job["id"], "text": text, "who": who, "at": time.time(), "proc": None if yes else self.launch(text, who, hold=True)}
+            late = threading.Timer(HOLD_S, self.drop_late, [job["id"]])
+            late.daemon = True
+            late.start()
             return job
 
     def go(self, id, who):
@@ -126,29 +132,52 @@ class Jobs:
                 return None
             self.held = None
             self.now.update(state="working", step="Getting ready")
-            return self.start(held["text"], who)
+            return self.start(held["text"], who, proc=held["proc"])
+
+    def drop(self):
+        """Forget the held request. The one thinking about it leaves without touching the phone."""
+        held, self.held = self.held, None
+        if held and held["proc"]:
+            self.say("stop", held["proc"])
+            sure = threading.Timer(30, held["proc"].kill)   # it leaves by itself; this is only in case it can't
+            sure.daemon = True
+            sure.start()
+
+    def drop_late(self, id):
+        with self.lock:
+            if self.held and self.held["id"] == id:
+                self.drop()
 
     def ready_for(self, who):
         w = self.waiting
         return w if w and w["who"] == who and time.time() - w["at"] < YES_S else None
 
-    def start(self, text, who, plain=False):
+    def launch(self, text, who, ready=None, hold=False):
+        proc = subprocess.Popen(self.command(text, who, hold), cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True, encoding="utf-8", creationflags=NO_WINDOW)
+        self.say(json.dumps(ready), proc)
+        return proc
+
+    def start(self, text, who, plain=False, proc=None):
         self.stopping = False
         self.idle_since.pop(who, None)
         ready, self.waiting = self.ready_for(who), None     # one use
         yes = bool(YES.fullmatch(text))
-        self.proc = subprocess.Popen(self.command(None if yes else text, who), cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, text=True, encoding="utf-8", creationflags=NO_WINDOW)
-        self.say(json.dumps({"to": ready["to"], "words": ready["words"]} if yes and ready else None))
+        if proc and proc.poll() is None:                    # it has been thinking since /ask
+            self.proc = proc
+            self.say("go")
+        else:
+            self.proc = self.launch(None if yes else text, who, {"to": ready["to"], "words": ready["words"]} if yes and ready else None)
         seconds = 90 if yes else brains.limits(brains.choices(who)["brain"])[1]
         threading.Thread(target=self.follow, args=(self.proc, self.now, seconds + 90, plain, None if yes else text), daemon=True).start()
         return dict(self.now)
 
-    def say(self, line):
+    def say(self, line, proc=None):
         """One line to agent.py while it works."""
         try:
-            self.proc.stdin.write(line + "\n")
-            self.proc.stdin.flush()
+            proc = proc or self.proc
+            proc.stdin.write(line + "\n")
+            proc.stdin.flush()
         except (OSError, ValueError, AttributeError):       # it has already ended
             pass
 
@@ -157,7 +186,7 @@ class Jobs:
         with self.lock:
             if self.who != who:
                 return
-            self.held = None
+            self.drop()
             self.idle_since.pop(who, None)
             if self.now["state"] == "working":
                 self.stopping = True
@@ -186,20 +215,20 @@ class Jobs:
         for line in proc.stdout:
             try:
                 event = json.loads(line)
-                kind, text = event["kind"], event["text"]
+                kind, says = event["kind"], event["text"]       # not "text": that is the request, remembered below
             except (ValueError, KeyError, TypeError):
                 continue
             if kind == "step":
-                job["step"] = text
+                job["step"] = says
             elif kind == "confirm" and event.get("to") and event.get("words"):
                 self.waiting = {"who": self.who, "at": time.time(), "to": event["to"], "words": event["words"]}
-                end = {"state": "done", "answer": text} if plain else {
+                end = {"state": "done", "answer": says} if plain else {
                     "state": "asking", "title": "Send this text?", "answer": f'To {event["to"]}: "{event["words"]}"',
                     "choices": [{"title": "Send it", "ask": "Yes, send it"}, {"title": "Don't send", "ask": "Don't send it"}]}
             elif kind == "done":
-                end = {"state": "done", "answer": text, "title": event.get("title")}
+                end = {"state": "done", "answer": says, "title": event.get("title")}
             elif kind == "stopped":
-                end = {"state": "failed", "title": "I couldn't finish", "answer": text[:1].upper() + text[1:]}
+                end = {"state": "failed", "title": "I couldn't finish", "answer": says[:1].upper() + says[1:]}
         proc.wait()
         timer.cancel()
         try:

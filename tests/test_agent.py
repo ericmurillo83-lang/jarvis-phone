@@ -153,6 +153,47 @@ end, sent = ask_text("play x and text my cousin Happy birthday", 'text "cousin" 
 assert ask_text("play x and text my cousin Happy birthday", 'play "X"', 'text "cousin" "Happy birthday"', 'gibberish') == (
     "stopped: Playing X. Sent to Cousin Alex: Happy birthday. After that, the AI at home gave no usable step", ["X", hers])
 assert not agent.Phone().may_send
+# three things at once: when the brain lists every one of them, they are done in a row and it is asked only once
+three, plan = "Find a Y video, play X, and text my cousin this is just a test", 'watch "Y"\nplay "X"\ntext "cousin" "this is just a test"\ndone ""'
+test = ("Cousin Alex", "this is just a test")
+assert ask_text(three, plan) == ("answer: Opened Y. Playing X. Sent to Cousin Alex: this is just a test", ["Y", "X", test])
+assert ask_text("play x and text my cousin happy birthday and see you soon", 'play "X"\ntext "cousin" "happy birthday and see you soon"') == ("answer: Playing X. Sent to Cousin Alex: happy birthday and see you soon", ["X", (hers[0], "happy birthday and see you soon")])
+assert ask_text(three, plan, sends=False) == ("asked", ["Y", "X"])
+for request, actions, whole in ((three, plan, True), ("play x and turn on dark mode", 'play "X"\ndone ""', False), ("play x, find y and turn on dark mode", 'play "X"\nwatch "Y"\ndone ""', False),
+                                ("play x and y", 'play "X"\nplay "x"', False), ("find y and text my cousin something sweet", 'watch "Y"\ntext "cousin" "You are lovely"', False),
+                                ("add 2 and 2, then play x", 'open "Calculator"\nplay "X"', False), ("play x", 'play "X"\ndone ""', False)):
+    assert agent.whole_plan(request, parse(actions)) == whole, request
+# one part that doesn't work must not cost the others, and it is told at the end. Unless the phone was picked up by hand
+def no_video(h, want): raise Ended("I couldn't see the video open after I tapped it")
+works, agent.skills.open_video = agent.skills.open_video, no_video
+def with_front(front, request, *replies):
+    ran.clear(); FakePhone.may_send, FakePhone.gone, FakePhone.title = True, False, None
+    try: return play(request, [(front, [])], list(replies))[0], list(ran), FakePhone.last.title
+    finally: FakePhone.may_send = False
+told = "answer: I couldn't see the video open after I tapped it. Playing X. Sent to Cousin Alex: this is just a test"
+assert with_front(agent.skills.YT, three, plan) == (told, ["X", test], "One part didn't work")
+assert with_front(agent.skills.YT, "find a y video and then play x or so and relax", 'watch "Y"', 'watch "Y"\nplay "X"', 'done ""')[:2] == ("answer: I couldn't see the video open after I tapped it. Playing X", ["X"])
+for front in ("com.chase", agent.JARVIS):
+    assert with_front(front, three, plan) == ("stopped: I couldn't see the video open after I tapped it", [], None), front
+assert with_front(agent.skills.YT, "find a y video", 'watch "Y"')[0] == "stopped: I couldn't see the video open after I tapped it"
+def stopped(h, want): raise agent.Stopped("you stopped it")
+agent.skills.open_video = stopped; assert with_front(agent.skills.YT, three, plan)[:2] == ("stopped: you stopped it", [])
+agent.skills.open_video = works
+# the first step can be thought out before phone control is on: used once, and only if the AI at home really answered
+class Thought:
+    def __init__(self, got): self.got, self.asked = got, 0
+    def take(self): self.asked += 1; return self.got
+for got, replies in (({"text": 'open "Settings"'}, ['say "9"']), (None, ['open "Settings"', 'say "9"'])):
+    FakePhone.ahead = Thought(got); assert play("x", [(S, [("StaticText", "9")])], replies)[0] == "answer: 9" and FakePhone.ahead.asked == 1
+FakePhone.ahead = None
+seen, real_house, real_ready = [], agent.house, agent.home_is_ready
+agent.house = lambda m: seen.append(m) or {"text": "play X"}
+agent.home_is_ready = lambda: True; assert agent.Ahead("play x").take() == {"text": "play X"} and seen[0] == agent.picture("play x")
+agent.home_is_ready = lambda: False; assert agent.Ahead("play x").take() is None and len(seen) == 1
+def broken(): raise OSError
+agent.home_is_ready = broken; assert agent.Ahead("play x").take() is None
+agent.house, agent.home_is_ready = real_house, real_ready
+for said, goes in ((["go"], True), (["waited", "go"], True), (["stop", "go"], False), ([], False)): assert agent.told_to_go(iter(said)) == goes, said
 print("all safety checks passed")
 
 # a title with a question mark or "sorry" in it is not a question; its own unfinished business still is
