@@ -496,14 +496,15 @@ def steps(phone, stop, instruction, did):
             if verb == "text":
                 if not arg or len(arg[1]) > 280:
                     raise Ended("I need to know who to text and what to say")
-                to, words = contact(arg[0]), skills.said_exactly(instruction, *arg)
+                to = contact(arg[0])
+                words = skills.said_exactly(instruction, *arg, to)
                 if not (phone.may_send and words):
                     raise NeedsYes(to, arg[1])
                 texted.add(to.lower())
                 tell("step", f"Texting {to}")
                 did[verb, to.lower()] = result = skills.send_text(hands, to, words)
                 phone.found.append(result)
-                if single(instruction) or skills.nothing_else(instruction, *arg):
+                if single(instruction) or skills.nothing_else(instruction, *arg, to):
                     return result
                 history.append(f"- finished: {result}")
                 app, front, changed = HOME, "Home Screen", True

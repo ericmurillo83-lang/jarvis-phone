@@ -105,6 +105,22 @@ for request, who, words in [
         ("tell my wife Alex hi", "wife", "hi"), ("text my wife the name of that song", "wife", "Self Care"), ("let my wife sleep", "wife", "sleep"), ("text my wife something sweet", "wife", "something sweet"), ("text my wife a funny joke", "wife", "a funny joke"), ("send my wife the link", "wife", "the link"),
         ("ask my wife to grab the mail", "wife", "Can you grab the kids?"), ("text my wife what it says", "wife", "what it says")]:
     assert say(request, who, words) is None, (request, who, words, say(request, who, words))
+# typed in a hurry: the words still go out exactly as they were typed
+hurried = [("Text me wife this is a test text", "wife", "this is a test text"), ("send my wife a text sayin goodnight", "wife", "goodnight"), ("text my wife Alexa and ask if she needs anything", "Alexa", "do you need anything?"), ("teext my wife hi", "wife", "hi"), ("text my wfie I love you", "wife", "I love you"), ("txt wife omw", "wife", "omw"), ("Text wife this is a test", "wife", "this is a test"),
+           ("text my wife an tell her Im almost there", "wife", "I'm almost there"), ("text my wife adn tell her I lvoe you", "wife", "I love you"), ("Text my wife Alexa I love you", "wife", "I love you"), ("text Allexa hi babe", "Alexa", "hi babe"),
+           ("text alexe hi babe", "Alexa", "hi babe"), ("send a text to wife this is a test", "wife", "this is a test"), ("send my wife a message that says I miss you", "wife", "I miss you"), ("Hey can you please text my wife and just tell her thank you", "wife", "thank you"),
+           ("Text my wife I will be their soon", "wife", "I will be there soon"), ("text my wife we need milk eggs bread cheese and butter", "wife", "we need milk, eggs, bread, cheese and butter"), ("can u text my wife im outside", "wife", "im outside"),
+           ("text my wife I'm gonna head out in like 5 min k", "wife", "I'm gonna head out in like 5 min k"), ("text my wife can you call me", "wife", "can you call me"), ("text my wife let me know when you're home", "wife", "let me know when you're home"),
+           ("text my wife say hi to the kids", "wife", "say hi to the kids"), ("Text my wife. I love you.", "wife", "I love you."), ("Text my wife, are you up?", "wife", "are you up?"), ("tell my wife i said i love her", "wife", "I love you"), ("message alexa happy new year!!! 🎉🎉", "alexa", "happy new year!!!")]
+careful = [("Should I text my wife I love you", "wife", "I love you"), ("remind me to text my wife happy birthday", "wife", "happy birthday"), ("text my wifes sister hi", "wife", "hi"), ("text Alexas mom hi", "Alexa", "hi"), ("text my wife happy birthday my beautiful amazing lovely wife tomorrow", "wife", "happy birthday my beautiful amazing lovely wife"),
+           ("text my wife I can go", "wife", "I can't go to it"), ("tell my wife she can't come", "wife", "You can come"), ("tell my wife she owes me 20", "wife", "You owe me 200"), ("call my wife and mom hi", "wife", "hi"), ("text my life coach hi", "wife", "hi"),
+           ("what did my wife text me", "wife", "me"), ("read the text my wife sent me", "wife", "sent me"), ("text Milo my wife is home", "wife", "is home"), ("text Milo my wife says hi", "wife", "hi"), ("text my mom my wife loves you", "wife", "loves you"), ("text my wife", "wife", "my wife"), ("text", "wife", "text")]
+names = {"wife": "Wife Alexa", "alexa": "Wife Alexa"}
+for request, who, words in hurried:
+    assert say(request, who, words, names.get(who.lower(), who)), request
+assert say("Text me wife this is a test text", "wife", "this is a test text") == "this is a test text" and say("text my wfie I lvoe you", "wife", "I love you") == "I lvoe you"
+for request, who, words in careful:
+    assert say(request, who, words, names.get(who.lower(), who)) is None, (request, say(request, who, words, names.get(who.lower(), who)))
 only = skills.nothing_else
 assert only("Can you text my wife and tell her I love you!!!", "wife", "I love you") and only("tell my wife hi please", "my wife", "hi") and only("Hey Jarvis, text my wife hi", "wife", "hi")
 assert not only("play Mac Miller then text my wife hi", "wife", "hi") and not only("text my wife hi then play Mac Miller", "wife", "hi") and not only("text my wife something sweet", "wife", "I love you")

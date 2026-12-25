@@ -3,7 +3,7 @@
 the AI at home only chooses which one and with what words; it never sees or taps anything in these apps.
 Nothing read from Messages is printed, returned or saved. What is read in Mail goes only to the AI on this PC, to be summed up.
 """
-import json, re, time, urllib.parse, urllib.request
+import difflib, json, re, time, urllib.parse, urllib.request
 from screens import center, from_source
 
 HOME, MUSIC, SMS, YT = "com.apple.springboard", "com.apple.Music", "com.apple.MobileSMS", "com.google.ios.youtube"
@@ -209,23 +209,44 @@ is_body = lambda label, words: same(label) in (same(words), f"Message ({same(wor
 
 KIN = re.compile(r"^(?:['’]?s\b|(?:step|grand)?(?:mom|mum|mama|mother|dad|father|sister|brother|son|daughter|ma|pa)\b|"
                  r"(?:aunt|uncle|cousin|niece|nephew|husband|wife|friend|boss|work|family|parents|and|&)\b)", re.I)
-UNSURE = re.compile(r"\b(don['’]?t|do not|never|not|if|when|unless|after|before|later|tomorrow|tonight|at \d+|in \d+)\b", re.I)
-# the owner describes a message instead of saying it, so the words to send can't be their own
+UNSURE = re.compile(r"\b(don['’]?t|do not|never|not|if|when|unless|after|before|later|tomorrow|tonight|at \d+|in \d+|remind|should|did|pretend)\b", re.I)
+# a message that is described instead of said, so there are no words to send yet
 VAGUE = re.compile(r"(?:something|anything|whatever)(?:\s+\w+){0,2}\W*$|what (?:it|they|he|she) (?:says?|said)\b|(?:the|a|an|my)\s+(?:\w+\s+)?"
                    r"(?:joke|poem|note|message|reply|reminder|compliment|love letter|story|picture|photo|video|link|meme|gif|update|answer|result|title|name|address|weather)\b", re.I)
 HER = re.compile(r"\b(wife|girlfriend|mom|mum|mama|mother|grandma|sister|daughter|aunt|niece)$", re.I)
 HIM = re.compile(r"\b(husband|boyfriend|dad|father|grandpa|brother|son|uncle|nephew)$", re.I)
 SHE, HE = {"she", "her", "hers", "herself"}, {"he", "him", "his", "himself"}
-# what may sit between the name and the message: "a text", "and tell her", "saying", "that", ":"
-LEAD = re.compile(r"\s*(?:know\b|back\b)?\s*(?:(?:a|another)\s+(?:quick\s+)?(?:text|message)\b)?\s*,?\s*(?:"
-                  r"(?:(?:and|to|by)\s+)?(?P<told>tell(?:ing)?|let(?:ting)?|ask(?:ing)?)(?:\s+(?:her|him|them)\b(?:\s+know\b)?|(?=\s+(?:if|whether|that|to)\b))|(?:and|to)\s+say\b|saying\b|that\s+says\b)?"
-                  r"\s*(?:that\b(?!['’]s|\s+(?:is|was|looks?|looked|sounds?|sounded|works?|worked|would|will|one)\b))?\s*[:,]?\s*", re.I)
+VERBS = "text txt message msg send shoot drop write tell tel let ask".split()
+TOLD = {"tell": "tell", "tel": "tell", "telling": "tell", "let": "let", "letting": "let", "ask": "ask", "asking": "ask"}
+# the only words that may stand before the name, and between the name and the message. "me", "mi" and so on: "text me wife" is a typo
+BEFORE = set("a another quick my me mi ny mt m y to too the our hey hi ok okay jarvis can could would will you u please pls plz just now and then also".split())
+BETWEEN = set("a another quick text message back and an n adn nad ans anf to by tell telling tel let letting ask asking say saying says her him them just know that thta taht tht if whether".split())
+EXTRA = r"(?:please|for me|real quick)\W*"
 NEXT = re.compile(r"(?:(?:and\s+)?(?:then|after that|also)\s+|and\s+(?=text|message))(?:please\s+)?"
                   r"(?:play|open|find|search|look up|put on|turn (?:on|off|up|down)|text|message|check my|read my|show me|what(?:['’]s| is))\b", re.I)
-EXTRA = r"(?:please|for me|real quick)\W*"
 SHORT = {"im": "i am", "ill": "i will", "youre": "you is", "shes": "she is", "hes": "he is", "youll": "you will", "are": "is", "have": "has",
-         "dont": "not", "doesnt": "not", "do": "", "does": ""}
+         "dont": "not", "doesnt": "not", "do": "", "does": "", "u": "you", "ur": "your"}
 HELPERS = {"is", "was", "were", "can", "could", "will", "would", "should", "has", "had", "did"}
+NOTS = {"not", "cant", "wont", "dont", "didnt", "isnt", "never", "want"}
+
+
+def close(a, b, least=4):
+    """The same word, or one slip of the thumb away: teext, wfie, thnks. Never for short words or numbers."""
+    if a == b:
+        return True
+    a, b = sorted((a, b), key=len)
+    if len(a) < least or len(b) - len(a) > 1 or not (a + b).isalpha():
+        return False
+    i = next((i for i in range(len(a)) if a[i] != b[i]), len(a))
+    return a[i:] == b[i + 1:] or len(a) == len(b) and (a[i + 1:] == b[i + 1:] or a[i:i + 2] == b[i:i + 2][::-1] and a[i + 2:] == b[i + 2:])
+
+
+def alike(typed, copy):
+    """The AI's copy is what was typed, give or take spelling. What was typed is what goes out, so this only has to find its edges."""
+    if len(typed) == len(copy) and all(close(SHORT.get(x, x), SHORT.get(y, y), 3) for x, y in zip(typed, copy)):
+        return True
+    left_out, digits = " ".join(set(typed) - set(copy)), lambda tokens: [t for t in tokens if any(c.isdigit() for c in t)]
+    return close(typed[0], copy[0], 3) and close(typed[-1], copy[-1], 3) and digits(typed) == digits(copy) and not UNSURE.search(left_out) and difflib.SequenceMatcher(None, " ".join(typed), " ".join(copy)).ratio() > 0.88
 
 
 def meaning(tokens, them, question=False):
@@ -239,77 +260,111 @@ def meaning(tokens, them, question=False):
     return out
 
 
-def said(request, who, words):
+def cut_up(text):
+    """Its words in small letters, each with where it starts and ends. A message can also be only a heart."""
+    found = [(re.sub(r"\W", "", m[0].lower()) or m[0], m.start(), m.end()) for m in re.finditer(r"[^\W_]+(?:'[^\W_]+)*|[$€£%@#+]", text)]
+    return found or [(text.strip(), 0, len(text))] * bool(text.strip())
+
+
+def said(request, who, words, contact=""):
     """Where the message sits in the request: (what comes before, the message to send, what comes after), or None if that isn't plain.
 
-    The AI only points at the name and the words. The name has to follow "text" (or the like), and the words have to be the owner's:
-    then those are sent, not the AI's copy. After "tell her" it may only turn "she" into "you" and so on, nothing else.
+    The AI only points at the name and the words; both have to be found here, with nothing unexplained around them. Then
+    the owner's words are sent, not the AI's copy, so a typo is fine. Only where it turned "tell her I love her" into "I love
+    you" are the AI's words sent, and then every word has to have its partner in what was typed.
     """
-    request, words = same(request), same(words)
-    who = re.sub(r"^my\s+", "", same(who), flags=re.I)
-    cut_up = lambda t: ([(re.sub(r"\W", "", m[0].lower()) or m[0], m.end()) for m in re.finditer(r"[^\W_]+(?:'[^\W_]+)*|[$€£%@#+]", t)]
-                        or [(t.strip(), len(t))] * bool(t.strip()))             # a message that is only a heart
-    words = re.sub(r"^that\s+(?=(?:i|i'\w+|we|you|it|it's|the|my|she|he|they)\b)", "", words, flags=re.I)
-    want = [t for t, _ in cut_up(words)]
-    if not who or not want:
+    request, words = same(request), re.sub(r"^that\s+(?=(?:i|i'\w+|we|you|it|it's|the|my|she|he|they)\b)", "", same(words), flags=re.I)
+    who = [t for t, *_ in cut_up(re.sub(r"^my\s+", "", same(who), flags=re.I))]
+    all_, told_words = cut_up(request), re.sub(r"^(?:to|if|whether|i said(?:\s+that)?)\s+", "", re.sub(r"^not\s+to\s+", "don't ", words, flags=re.I), flags=re.I)
+    heart = not any(re.search(r"\w", t) for t, *_ in cut_up(words)) and cut_up(words) and request.endswith(words)
+    if heart:
+        all_.append((cut_up(words)[0][0], len(request) - len(words), len(request)))
+    if not who or not cut_up(words):
         return None
-    them = SHE if HER.search(who) else HE if HIM.search(who) else SHE | HE
-    person = r"(?:my\s+)?" + re.escape(who) + r"(?!['\w])"
-    places = [(m.start(), request[m.end():], m["told"]) for m in re.finditer(
-        rf"\b(?:(?:send|shoot|drop|write)\s+(?:(?:a|another)\s+)?(?:quick\s+)?(?:text|message)\s+to|text\s+to|(?P<told>tell|ask|let)|text|message|send|shoot|drop)\s+{person}", request, re.I)]
-    for start, tail, told in places:
-        mine, need, asked = words, want, None
-        lead = LEAD.match(tail)
-        if told and told.lower() == "let" and not re.match(r"\s*know\b", tail, re.I):
+    also = {t for t, *_ in cut_up(contact)}                 # "my cousin Alex" is one person
+    is_a = lambda kin: kin.search(" ".join(who)) or any(map(kin.search, also))
+    them = SHE if is_a(HER) else HE if is_a(HIM) else SHE | HE
+    is_name = lambda i: i + len(who) <= len(all_) and all(all_[i + k][0] == w or close(all_[i + k][0], w) and not request[:all_[i + k][2]].lower().endswith("'s") for k, w in enumerate(who))
+    ends = lambda after: not after or NEXT.match(after) or re.fullmatch(EXTRA, after, re.I)
+
+    def opening(i):
+        """Where "can you please text my" starts, going back from the name; None if there is no such thing right before it."""
+        start = i
+        while start and (all_[start - 1][0] in BEFORE | also or any(close(all_[start - 1][0], v) for v in VERBS)):
+            start -= 1
+        noun = re.search(r"\b(?:the|a|any|that|this|last)\s+(?:text|message|msg)\s+(?:my\s+)?$", request[:all_[i][1]], re.I)      # "read the text my wife sent me"
+        return start if not noun and any(close(t, v) for t, *_ in all_[start:i] for v in VERBS) else None
+
+    for i in filter(is_name, range(len(all_))):
+        if (start := opening(i)) is None:
             continue
-        plainly = re.search(r":|\b(?:that|say|saying|says|know)\b", lead[0], re.I)
-        tail, told = tail[lead.end():], (lead["told"] or told or "").lower()
-        if KIN.search(tail) and not plainly:                # "text Alex mom hi" is for Alex's mom, not for Alex
-            continue
-        question = bool(re.match(r"(?:if|whether)\b", tail, re.I)) and bool(told)
-        if told:                                            # "tell her to call me", "tell her not to wait", "ask her if she's home"
-            turn = lambda t: re.sub(r"^(?:to|if|whether|i said(?:\s+that)?)\s+", "", re.sub(r"^not\s+to\s+", "don't ", t, flags=re.I), flags=re.I)
-            asked = told[:3] == "ask" and re.match(r"to\s", tail, re.I)
-            tail, mine = turn(tail), turn(mine)
-            need = [t for t, _ in cut_up(re.sub(r"^(?:can|could|would|will)\s+you\s+(?:please\s+)?", "", mine, flags=re.I) if asked else mine)]
-        if VAGUE.match(tail):
-            continue
-        typed = cut_up(tail)
-        for n in range(len(typed), 0, -1):
-            part, rest = [t for t, _ in typed[:n]], tail[typed[n - 1][1]:]
-            marks = re.match(r"\W*", rest)[0]               # the !!! and hearts belong to the message
-            after = rest[len(marks):]
-            if after and not NEXT.match(after) and not re.fullmatch(EXTRA, after, re.I):
-                continue
-            literal = tail[:typed[n - 1][1]]
-            if part == need and not question and not asked and not (told and them & set(re.findall(r"[a-z]+", literal.lower()))):
-                text = literal + marks
-            elif (told and not them & set(re.findall(r"[a-z]+", mine.lower())) and (mine.endswith("?") or not question)
-                  and meaning(part, them, told[:3] == "ask") == meaning(need, them, told[:3] == "ask")):
-                text = mine
-            else:
-                continue
-            text = text.strip().rstrip(" ,;:-" if after else " ")
-            if text[0] in "\"'" and (whole := re.fullmatch(r"(.)(.+)\1\.?", text)):
-                text = whole[2]
-            return request[:start], re.sub(r"(?<!\.)\.$", "", text), after
-    if m := re.search(rf"\b(?:send|text|say|message)\s+(.+)\s+to\s+{person}\W*(please\W*)?$", request, re.I):
-        if [t for t, _ in cut_up(m[1])] == want and not KIN.search(m[1]):
-            return request[:m.start()], m[1].strip("\"' "), ""
+        s, before = i + len(who), request[:all_[start][1]]
+        vague, verb = False, next(v for t, *_ in reversed(all_[start:i]) for v in VERBS if close(t, v))
+        while s < len(all_):
+            lead = [next((w for w in BETWEEN if close(t, w, 5)), t) for t, *_ in all_[i + len(who):s]]
+            told = next((TOLD[t] for t in reversed(lead) if t in TOLD), TOLD.get(verb, ""))
+            plainly = ":" in request[all_[s - 1][2]:all_[s][1]] or {"that", "say", "saying", "says", "know"} & set(lead)
+            tail = request[all_[s][1] - (request[all_[s][1] - 1] in "\"'"):]
+            vague = vague or bool(VAGUE.match(tail))        # "a funny joke", but "a message saying hi" is plain
+            if not (told == "let" and "know" not in lead or (vague or KIN.search(tail)) and not plainly):
+                if got := match(tail, words, told_words if told else words, them, told, bool({"if", "whether"} & set(lead)), "to" in lead[-1:], ends, heart):
+                    return before, *got
+            if all_[s][0] not in also and not any(close(all_[s][0], w, 5) for w in BETWEEN):       # sayin, teling
+                break
+            s += 1
+    # the other way round: "send I love you to my wife"
+    for i in filter(is_name, range(len(all_))):
+        rest = request[all_[i + len(who) - 1][2]:].lstrip(" .!,")
+        n, j = len(cut_up(words)), i
+        while j and all_[j - 1][0] in ("my", "me", "mi"):
+            j -= 1
+        s = j - 1 - n
+        if s > 0 and all_[j - 1][0] == "to" and ends(rest) and all(close(a[0], b[0], 3) for a, b in zip(all_[s:j - 1], cut_up(words))):
+            if opening(s) is not None and not KIN.search(request[all_[s][1]:]):
+                return request[:all_[opening(s)][1]], request[all_[s][1]:all_[j - 2][2]], rest
     return None
 
 
-def said_exactly(request, who, words):
+def match(tail, words, turned, them, told, question, to, ends, heart):
+    """The message at the start of `tail` that `words` stands for: (what to send, what comes after)."""
+    if told:
+        tail = re.sub(r"^i said\s+(?:that\s+)?", "", re.sub(r"^not\s+to\s+", "don't ", tail, flags=re.I), flags=re.I)
+    his, any_of = cut_up(tail), lambda t: them & set(re.findall(r"[a-z]+", t.lower()))
+    asked = told == "ask" and to
+    need = [t for t, *_ in cut_up(re.sub(r"^(?:can|could|would|will)\s+you\s+(?:please\s+)?", "", turned, flags=re.I) if asked else turned)]
+    if heart:
+        return (words, "") if tail == words else None
+    for n in range(len(his), 0, -1):
+        part, literal = [t for t, *_ in his[:n]], tail[:his[n - 1][2]]
+        marks = re.match(r"\W*", tail[len(literal):])[0]    # the !!! and hearts belong to the message
+        after = tail[len(literal) + len(marks):]
+        if not ends(after):
+            continue
+        a, b = meaning(part, them, told == "ask"), meaning(need, them, told == "ask")
+        if not question and not (told and any_of(literal)) and not (asked and turned.endswith("?")) and alike(part, need):
+            text = literal + marks
+        elif not any_of(turned) and (turned.endswith("?") or not question) and len(a) == len(b) and all(
+                x == y or close(x, y) and not {x, y} & NOTS for x, y in zip(a, b)):
+            text = turned
+        else:
+            continue
+        text = text.strip().rstrip(" ,;:-" if after else " ")
+        if text[0] in "\"'" and (whole := re.fullmatch(r"(.)(.+)\1\.?", text)):
+            text = whole[2]
+        return re.sub(r"(?<!\.)\.$", "", text), after
+    return None
+
+
+def said_exactly(request, who, words, contact=""):
     """The words to send by itself, because the owner's own request says plainly who gets what; else None (ask first)."""
-    got = said(request, who, words)
+    got = said(request, who, words, contact)
     return got[1] if got and not UNSURE.search(got[0]) else None
 
 
-def nothing_else(request, who, words):
+def nothing_else(request, who, words, contact=""):
     """The text was all that was asked for."""
-    got = said(request, who, words)
-    return bool(got and re.fullmatch(r"\W*(?:(?:hey|hi|ok|okay)\W+)?(?:jarvis\W+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:just\s+)?", got[0], re.I)
-                and re.fullmatch(rf"(?:{EXTRA})?", got[2], re.I))
+    got = said(request, who, words, contact)
+    return bool(got and not got[0].strip(" ,.!") and re.fullmatch(rf"(?:{EXTRA})?", got[2], re.I))
 
 
 def send_text(hands, to, words, about_to_send=lambda: None):
