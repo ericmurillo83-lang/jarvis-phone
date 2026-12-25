@@ -8,6 +8,12 @@ Made by **Eric Murillo** and **Shanon Hamilton**
 
 Also from Eric: [Aiden Voice Studio](https://apps.apple.com/us/app/aiden-voice-studio/id6841248258) on the App Store
 
+<a href="https://github.com/ericmurillo83-lang/jarvis-phone/releases/download/promo-video/Jarvis-Phone-Promo.mp4"><img src="docs/images/promo.webp" width="720" alt="Clips from the promo video: the robot dives into an iPhone, does math, throws a dance party, and grills a steak"></a>
+
+**[▶ Get the full video, with sound](https://github.com/ericmurillo83-lang/jarvis-phone/releases/download/promo-video/Jarvis-Phone-Promo.mp4)** (1:35, 53 MB)
+
+### The real thing, on a real iPhone
+
 <img src="docs/images/demo.webp" width="300" alt="A screen recording: the robot jumps into the phone, works out 47 times 23 in Calculator, plays a song in Apple Music, opens a YouTube video, and lets go of the phone">
 
 *"What is 47 times 23, then play Self Care by Mac Miller, then find a Guga Foods video on YouTube."*
