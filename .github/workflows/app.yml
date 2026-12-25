@@ -1,0 +1,31 @@
+# Builds the iPhone app without signing it. Setup signs it on each person's own PC.
+name: iPhone app
+on:
+  push:
+    tags: ["app-*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: brew install xcodegen
+      - name: Build
+        working-directory: ios
+        run: |
+          xcodegen generate
+          xcodebuild -project JarvisPhone.xcodeproj -scheme JarvisPhone -configuration Release -sdk iphoneos \
+            -derivedDataPath build -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build > build.log 2>&1 || { grep -E 'error:' build.log | sort -u; tail -40 build.log; exit 1; }
+          tail -3 build.log
+          mkdir -p out/Payload && cp -R build/Build/Products/Release-iphoneos/JarvisPhone.app out/Payload/
+          (cd out && zip -qr Jarvis-unsigned.ipa Payload && shasum -a 256 Jarvis-unsigned.ipa | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with: {name: app, path: "ios/out/Jarvis-unsigned.ipa\nios/out/SHA256SUMS"}
+      - name: Put it in the release
+        if: startsWith(github.ref, 'refs/tags/app-')
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release create "$GITHUB_REF_NAME" ios/out/Jarvis-unsigned.ipa ios/out/SHA256SUMS --title "Jarvis app ${GITHUB_REF_NAME#app-}" --notes "Setup downloads and signs this for you. There's no need to download it yourself."

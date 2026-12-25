@@ -1,0 +1,19 @@
+# yours, never to be shared
+data/
+*.p8
+*.pem
+*.key
+*.mobileprovision
+*.ipa
+.env*
+
+# made by the computer
+.venv/
+downloads/
+logs/
+__pycache__/
+*.pyc
+build/
+DerivedData/
+*.xcodeproj/
+.DS_Store

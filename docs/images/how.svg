@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 400" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<title id="t">How Jarvis Phone works</title>
+<desc id="d">The Jarvis app on your iPhone sends your request to your PC. An AI on your PC decides each step. The PC sends taps, typing and scrolling to iCTRL on your iPhone, and iCTRL sends back the text on the screen. Claude or ChatGPT is only used if you pick it, and then gets your request and the text on the screen.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1a3a"/><stop offset="1" stop-color="#050a18"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#35d0ff"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffc857"/></marker>
+</defs>
+<rect width="980" height="400" rx="20" fill="url(#bg)"/>
+<g fill="none" stroke="#2b5f8f" stroke-width="1.5"><rect x="30" y="66" width="220" height="284" rx="26" fill="#0b1d3d"/><rect x="440" y="66" width="220" height="284" rx="16" fill="#0b1d3d"/><rect x="780" y="150" width="170" height="116" rx="16" stroke="#ffc857" stroke-dasharray="6 6" fill="#17182c"/></g>
+<g fill="#eaf6ff" font-size="19" font-weight="600" text-anchor="middle"><text x="140" y="46">Your iPhone</text><text x="550" y="46">Your PC</text><text x="865" y="130">The internet</text></g>
+<g fill="#123056" stroke="#35d0ff" stroke-width="1.5"><rect x="50" y="92" width="180" height="84" rx="14"/><rect x="50" y="240" width="180" height="84" rx="14"/><rect x="460" y="92" width="180" height="84" rx="14"/><rect x="460" y="240" width="180" height="84" rx="14"/></g>
+<g text-anchor="middle"><g fill="#fff" font-size="18" font-weight="600"><text x="140" y="130">Jarvis app</text><text x="140" y="278">iCTRL</text><text x="550" y="130">Helper</text><text x="550" y="278">AI at home</text><text x="865" y="192">Claude</text><text x="865" y="214">or ChatGPT</text></g>
+<g fill="#a9c8e6" font-size="14"><text x="140" y="153">you ask here</text><text x="140" y="301">does the taps</text><text x="550" y="153">checks every step</text><text x="550" y="301">free, stays here</text></g><text x="865" y="242" fill="#ffc857" font-size="14">only if you pick it</text></g>
+<g stroke="#35d0ff" stroke-width="2.5" fill="none"><path d="M234 122H454" marker-end="url(#a)"/><path d="M454 160C390 168 330 236 236 262" marker-end="url(#a)"/><path d="M236 300C350 280 400 222 456 174" marker-end="url(#a)"/><path d="M550 180V235" marker-start="url(#a)" marker-end="url(#a)"/></g>
+<path d="M645 134C720 136 740 160 774 184" stroke="#ffc857" stroke-width="2.5" stroke-dasharray="7 6" fill="none" marker-start="url(#b)" marker-end="url(#b)"/>
+<g font-size="14" fill="#eaf6ff" text-anchor="middle"><text x="345" y="112">your request</text><text x="296" y="192">tap, type, scroll</text><text x="352" y="318">text on the screen</text></g>
+<g font-size="14" fill="#ffc857" text-anchor="middle"><text x="732" y="96">your request and</text><text x="732" y="114">the text on the screen</text></g>
+<text x="345" y="378" font-size="14" fill="#a9c8e6" text-anchor="middle">Your iPhone and PC talk inside your own Tailscale network</text>
+</svg>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="robot.png">
+<title>Jarvis Phone setup</title>
+<style>
+  :root { --night: #03070f; --deep: #071225; --line: #1b3a5c; --glow: #35d0f5; --text: #eaf6ff; --soft: #93adc6; --gold: #ffcf6b; --good: #5fe3a1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--text); font: 17px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+         background: var(--night) linear-gradient(180deg, #050c1d 0, #081a38 24rem, var(--night) 60rem) no-repeat; }
+  main { display: grid; grid-template-columns: minmax(260px, 380px) minmax(0, 640px); gap: 56px; justify-content: center; padding: 40px 24px 80px; }
+  aside { position: sticky; top: 40px; align-self: start; }
+  aside .stage { border-radius: 28px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 80px #0a4a7a55; }
+  aside img { display: block; width: 100%; height: auto; }
+  h1 { font: 600 34px/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; margin: 28px 0 8px; text-wrap: balance; }
+  aside p { color: var(--soft); margin: 0 0 20px; }
+  .bar { height: 6px; border-radius: 6px; background: #12263f; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--glow); transition: width .5s; }
+  .count { font-variant-numeric: tabular-nums; margin-top: 8px; color: var(--soft); font-size: 15px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { border: 1px solid transparent; border-bottom-color: #10233b; padding: 18px 20px; display: grid; grid-template-columns: 34px 1fr; gap: 14px; }
+  li.now { background: var(--deep); border-color: var(--line); border-radius: 20px; margin: 10px 0; padding: 24px 20px; }
+  .dot { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 14px; color: var(--soft); }
+  li.now .dot { border-color: var(--glow); color: var(--glow); }
+  li.done .dot { background: var(--good); border-color: var(--good); color: #04230f; font-weight: 700; }
+  h2 { font-size: 19px; font-weight: 600; margin: 2px 0 0; }
+  li:not(.now) h2 { font-weight: 500; }
+  li:not(.now):not(.done) h2 { color: var(--soft); }
+  .note { margin: 4px 0 0; color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; }
+  .trouble .note { color: var(--gold); }
+  .body { display: none; margin-top: 14px; }
+  li.now .body { display: block; }
+  .body p, .body ul { margin: 0 0 14px; max-width: 58ch; } .body ul { padding-left: 20px; } .body li { all: revert; }
+  a { color: var(--glow); }
+  label { display: block; margin: 0 0 14px; font-size: 15px; color: var(--soft); }
+  input, select { display: block; width: 100%; margin-top: 5px; padding: 11px 13px; font: inherit; color: var(--text); background: #040b18; border: 1px solid var(--line); border-radius: 12px; }
+  button { font: inherit; font-weight: 600; line-height: 1.1; padding: 14px 22px; border-radius: 99px; border: 0; cursor: pointer; background: var(--glow); color: #04202b; }
+  button.quiet { background: none; color: var(--glow); padding: 14px 12px; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .busy .dot { border-color: var(--glow) #12263f #12263f; color: transparent; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .busy .dot { animation: none; } .bar i { transition: none; } }
+  @media (max-width: 820px) { main { grid-template-columns: minmax(0, 640px); gap: 24px; } aside { position: static; } aside .stage { max-width: 260px; } }
+</style>
+<main>
+  <aside>
+    <div class="stage"><img src="robot.png" alt="Jarvis, a small round robot with a glowing face, standing in front of a city at night" width="900" height="822"></div>
+    <h1 id="head">Let's get Jarvis into your iPhone</h1>
+    <p id="sub">Eight steps, one at a time. You can stop and come back: finished steps stay finished.</p>
+    <div class="bar"><i id="fill"></i></div>
+    <div class="count" id="count" aria-live="polite"></div>
+  </aside>
+  <ol id="steps">
+    <li data-step="phone"><h2>Plug in your iPhone</h2><div class="body">
+      <p>Use a cable that also carries data. Unlock the iPhone and tap <b>Trust</b> when it asks.</p>
+      <p>First time? Windows needs <a href="https://apps.microsoft.com/detail/9np83lwlpz9k" target="_blank" rel="noreferrer">Apple Devices</a>, free from the Microsoft Store. Open it once.</p>
+      <button data-look>Look for my iPhone</button></div></li>
+    <li data-step="developer"><h2>Turn on Developer Mode</h2><div class="body">
+      <p>Apple only lets you run your own apps with this switch on. Press the button and it shows up on the iPhone under <b>Settings, Privacy &amp; Security</b>. The iPhone restarts once.</p>
+      <button data-do>Show me the switch</button> <button class="quiet" data-look>It's on now</button></div></li>
+    <li data-step="apple"><h2>Add your Apple key</h2><div class="body">
+      <p>This needs a paid <a href="https://developer.apple.com/programs/" target="_blank" rel="noreferrer">Apple Developer</a> membership. It's the only thing here that costs money.</p>
+      <ul><li>Open <a href="https://appstoreconnect.apple.com/access/integrations/api" target="_blank" rel="noreferrer">Users and Access, Integrations</a>.</li>
+        <li>Make a team key with the <b>Admin</b> role.</li><li>Download the .p8 file. Apple gives it to you only once.</li></ul>
+      <label>Issuer ID <input name="issuer" autocomplete="off" spellcheck="false" placeholder="It's above the list of keys"></label>
+      <label>Key ID <input name="key_id" autocomplete="off" spellcheck="false" placeholder="10 letters and numbers"></label>
+      <label>Key file <input name="p8" type="file" accept=".p8"></label>
+      <button data-do>Check and save</button></div></li>
+    <li data-step="apps"><h2>Put the apps on your iPhone</h2><div class="body">
+      <p>Signs two apps for this one iPhone and installs them: <b>Jarvis</b>, and <b>iCTRL</b>, which does the tapping.</p>
+      <button data-do>Install both</button></div></li>
+    <li data-step="hands"><h2>Let this PC use your iPhone</h2><div class="body">
+      <p>Keep the iPhone unlocked and in your hand. Allow what it asks. When iCTRL asks about <b>Jarvis on my PC</b>, tap Allow.</p>
+      <button data-do>Connect</button></div></li>
+    <li data-step="away"><h2>Make it work without the cable</h2><div class="body">
+      <p>Install <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">Tailscale</a> on this PC and on the iPhone, free, with the same account. It's a private line between the two, at home or out on 5G.</p>
+      <p>On the iPhone, touch and hold the iCTRL notification and turn on <b>Remote Access</b>.</p>
+      <button data-do>Find my iPhone</button></div></li>
+    <li data-step="brain"><h2>Pick who does the thinking</h2><div class="body">
+      <label>AI <select name="model"><option value="gemma4:26b-a4b-it-qat">Gemma on this PC: free and private, needs a 16 GB graphics card</option>
+        <option value="other">Another Ollama model on this PC (not tested)</option><option value="paid">Claude or ChatGPT, with my own key</option></select></label>
+      <label hidden id="other">Its name in Ollama <input name="other" autocomplete="off" spellcheck="false"></label>
+      <p>Gemma runs in <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>. Reading email only works with an AI on this PC, because email never goes to a paid one.</p>
+      <button data-do>Use this one</button></div></li>
+    <li data-step="link"><h2>Link the two</h2><div class="body">
+      <p>The iPhone shows an address and asks if it may link. Check that it's the one written here, then tap <b>Link</b>.</p>
+      <button data-do>Link my iPhone</button></div></li>
+  </ol>
+</main>
+<script>
+  const pass = location.hash.slice(1), list = [...document.querySelectorAll('li[data-step]')], $ = id => document.getElementById(id);
+  const ask = (path, body) => fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Pass': pass }, body: body && JSON.stringify(body) }).then(r => r.ok ? r.json() : null);
+  let open = null, focusNext = false;
+  list.forEach((li, n) => {
+    const rest = document.createElement('div'); rest.append(...li.childNodes);
+    const dot = Object.assign(document.createElement('div'), { className: 'dot', textContent: n + 1 }), note = Object.assign(document.createElement('p'), { className: 'note' });
+    note.setAttribute('aria-live', 'polite'); rest.querySelector('h2').after(note); li.append(dot, rest);
+    li.querySelector('h2').onclick = () => { open = li.dataset.step; draw(last); };
+    li.querySelectorAll('[data-look]').forEach(b => b.onclick = async () => { b.disabled = true; draw(await ask('/look/' + li.dataset.step, {})); b.disabled = false; });
+    li.querySelectorAll('[data-do]').forEach(b => b.onclick = async () => {
+      const given = {};
+      for (const field of li.querySelectorAll('input, select')) given[field.name] = field.type === 'file' ? (field.files[0] ? await field.files[0].text() : '') : field.value;
+      if (given.model === 'other') given.model = given.other;
+      focusNext = true; draw(await ask('/do/' + li.dataset.step, given)); });
+  });
+  document.querySelector('[name=model]').onchange = e => $('other').hidden = e.target.value !== 'other';
+  let last = {};
+  function draw(state) {
+    if (!state) return;
+    const before = list.filter(li => last[li.dataset.step]?.done).length; last = state;
+    const first = list.find(li => !state[li.dataset.step].done), done = list.filter(li => state[li.dataset.step].done).length;
+    if (done > before) open = null;
+    list.forEach((li, n) => {
+      const s = state[li.dataset.step], now = open ? open === li.dataset.step : li === first;
+      li.className = [s.done && 'done', s.busy && 'busy', s.trouble && 'trouble', now && 'now'].filter(Boolean).join(' ');
+      li.querySelector('.dot').textContent = s.done ? '✓' : n + 1;
+      const note = li.querySelector('.note'); if (note.textContent !== s.note) note.textContent = s.note;
+      li.querySelectorAll('[data-do]').forEach(b => b.disabled = list.some(x => state[x.dataset.step].busy));
+    });
+    $('fill').style.width = done / list.length * 100 + '%';
+    $('count').textContent = `${done} of ${list.length} done`;
+    if (done === list.length) { $('head').textContent = 'Jarvis is in!'; $('sub').textContent = 'Unplug the iPhone, open Jarvis and ask for something. You can close this window.'; }
+    else if (done > before && focusNext) { focusNext = false; first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
+  (async () => {
+    let state = await ask('/state').catch(() => null);
+    if (!state) { $('sub').textContent = 'This page has lost its window. Double-click Setup again.'; return; }
+    draw(state);
+    for (const li of list) draw(await ask('/look/' + li.dataset.step, {}));
+    setInterval(async () => { if (list.some(li => last[li.dataset.step].busy)) draw(await ask('/state').catch(() => null)); }, 700);
+  })();
+</script>
+</html>

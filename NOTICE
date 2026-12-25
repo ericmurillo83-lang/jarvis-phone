@@ -1,0 +1,15 @@
+Jarvis Phone
+Copyright 2026 Eric Murillo and Shanon Hamilton
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product uses iCTRL (https://github.com/OpenMinis/iCTRL), copyright its authors, licensed under the Apache License,
+Version 2.0. Its client, ictrl_rpc.py, is in pc/vendor unchanged. Setup downloads its on-phone part, as changed for Stardive
+(https://github.com/DanielOu1208/stardive, copyright 2026 Daniel Ou, Apache License, Version 2.0), from Stardive's releases
+and does not keep a copy here. ios/Shared/Envelope.swift comes from Stardive with the small change its first line names, and pc/screens.py is a Python
+port of parts of it; Stardive's own
+license and notice are in ios/LICENSES.
+
+Setup also downloads apple-codesign (https://github.com/indygreg/apple-platform-rs), Mozilla Public License 2.0.
+pymobiledevice3 (https://github.com/doronz88/pymobiledevice3), GNU General Public License 3.0, is installed from PyPI and
+run as a separate program.

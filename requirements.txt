@@ -1,0 +1,6 @@
+httpx>=0.28
+keyring>=25
+cryptography>=45
+anthropic>=2.25
+openai>=2
+pymobiledevice3==11.83.2
