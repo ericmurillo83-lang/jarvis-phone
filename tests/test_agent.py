@@ -78,15 +78,15 @@ end, did = play("add then look", [(S, [("StaticText", "9")])], ['note "7"', 'ope
 keys = [("Key", "4"), ("Key", "Equals")]
 ran = []; agent.skills.play_music = lambda h, want: ran.append(want) or f"Playing {want}"
 end, did = play("add then play x", [(S, keys), (S, keys), (S, [("StaticText", "9"), *keys])], ['open "Settings"', 'tap "4"\ntap "Equals"\nplay "X"', 'note "9"\nplay "X"', 'done ""']); assert end == "answer: 9. Playing X" and ran == ["X"], end
-# finished: stay there and switch off. A question, a problem or a waiting text: show the Jarvis app
+# finished: switch off and stay right there, never back to the Jarvis app. A question, a problem or a waiting text: show it
 class Screen(agent.Phone):
-    def __init__(self, front, ago): super().__init__(); self.front, self.left, self.host, self.did = front, agent.time.time() - ago, "x", []
+    def __init__(self, *found): super().__init__(); self.found, self.host, self.did = found, "x", []
 real_call = agent.ictrl.device_call
-for front, ago, answer, want in [(S, 5, "646", []), (S, 40, "646", ["open_url", "activate_app"]), (agent.skills.YT, 90, "1081. Opened Desk", []), (agent.skills.MUSIC, 9, "Playing X", []),
-                                 (agent.skills.SMS, 25, "Sent to Cousin Alex: hi", ["open_url", "activate_app"]), (S, 5, None, ["open_url"]), (S, 5, "What would you like to say?", ["open_url"]), (S, 5, "I couldn't find that", ["open_url"])]:
-    screen = Screen(front, ago); agent.ictrl.device_call = lambda host, method, params, timeout: screen.did.append(method) or {"result": {}}
-    agent.finish(screen, answer); assert screen.did == want and (screen.front == front), (front, answer, screen.did)
-screen = Screen(None, 0); screen.left = None; agent.finish(screen, "Hello"); assert screen.did == []      # nothing was opened, so Jarvis is still in front
+soon = "Sent to Cousin Alex: I can't wait to see you!!!"           # a word like can't in the text itself is no problem
+for answer, found, want in [("646", (), []), ("1081. Opened Desk", (), []), ("Playing X", (), []), (soon, (soon,), []), ("Sent to Cousin Alex: did you eat?", ("Sent to Cousin Alex: did you eat?",), []),
+                            (f"1081. Playing X. {soon}", ("Playing X", soon), []), (None, (), ["open_url"]), ("What would you like to say?", (), ["open_url"]), (f"{soon}. But I couldn't find the song", (soon,), ["open_url"])]:
+    screen = Screen(*found); agent.ictrl.device_call = lambda host, method, params, timeout: screen.did.append(method) or {"result": {}}
+    agent.finish(screen, answer); assert screen.did == want, (answer, screen.did)
 # Stop on the badge switches iCTRL off mid-job: say so in plain words, and leave quietly
 import urllib.error
 for gone in (ConnectionRefusedError(), urllib.error.URLError(ConnectionRefusedError())):
@@ -127,7 +127,7 @@ agent.HOSTS = hosts
 # music, videos and texts are fixed steps; a text never goes out from here
 ran = []
 agent.skills.play_music = lambda h, want: ran.append(want) or f"Playing {want}"
-agent.skills.open_video = lambda h, want, before_opening=None: ran.append(want) or f"Opened {want}"
+agent.skills.open_video = lambda h, want: ran.append(want) or f"Opened {want}"
 agent.skills.send_text = lambda *a, **k: ran.append("SENT")
 end, did = play("play x", [(S, [])], ['play "X"']); assert end == "answer: Playing X" and ran == ["X"]
 ran.clear(); end, did = play("play x and relax", [(S, [])], ['play "X"', 'play "X"']); assert end == "answer: Playing X" and ran == ["X"]

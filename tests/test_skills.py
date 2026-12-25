@@ -69,15 +69,45 @@ for request, who, words, sent in [
         ("Tell my cousin I’m on my way", "cousin", "I'm on my way", "I'm on my way"), ("Text Alex's sister happy birthday!", "Alex's sister", "happy birthday!", "happy birthday!"),
         ("text mom look at this", "mom", "look at this", "look at this"), ("tell my cousin that I'll be late", "cousin", "that I'll be late", "I'll be late"),
         ("send Happy birthday to my cousin", "my cousin", "Happy birthday", "Happy birthday"), ("Hey Jarvis, please text my cousin: dinner at 7?", "my cousin", "dinner at 7?", "dinner at 7?"),
-        ("Play Daft Punk then text my cousin Happy birthday", "my cousin", "Happy birthday", "Happy birthday"), ("text my cousin happy birthday", "cousin", "Happy birthday", "happy birthday")]:
+        ("Play Daft Punk then text my cousin Happy birthday", "my cousin", "Happy birthday", "Happy birthday"), ("text my cousin happy birthday", "cousin", "Happy birthday", "happy birthday"),
+        # the many ways people really say it: everything here goes by itself, if the owner allows that
+        ("Can you text my wife and tell her I love you and can’t wait to see you it feels like it’s been forever!!!....", "my wife",
+         "I love you and can't wait to see you it feels like it's been forever!!!", "I love you and can't wait to see you it feels like it's been forever!!!...."),
+        ("Text my wife and let her know I'm on my way ❤️", "wife", "I'm on my way", "I'm on my way ❤️"), ("let my wife know that dinner is ready", "my wife", "Dinner is ready.", "dinner is ready"),
+        ("send my wife a text saying I miss you...", "wife", "I miss you", "I miss you..."), ("shoot my wife a quick text and say happy birthday baby", "my wife", "Happy birthday, baby!", "happy birthday baby"),
+        ("send a message to my wife: did you eat?", "wife", "Did you eat?", "did you eat?"), ('text my wife "running late."', "wife", "running late", "running late"),
+        ("text my wife back sounds good", "wife", "sounds good", "sounds good"), ("text my wife that looks great", "wife", "that looks great", "that looks great"),
+        ("tell my wife Milo finished his homework", "wife", "Milo finished his homework", "Milo finished his homework"), ("text my wife: work is crazy today", "wife", "work is crazy today", "work is crazy today"),
+        ("text my wife I love you then play Mac Miller", "wife", "I love you", "I love you"), ("text my wife I'm gonna eat then watch a movie", "wife", "I'm gonna eat then watch a movie", "I'm gonna eat then watch a movie"),
+        ("text my wife I'm home, and then find a Guga Foods video", "wife", "I'm home", "I'm home"), ("text my wife hi and text my mom merry Christmas", "wife", "hi", "hi"),
+        ("text my wife hi and text my mom merry Christmas", "mom", "Merry Christmas", "merry Christmas"), ("text my wife it's $20", "wife", "it's $20", "it's $20"),
+        # said about her, turned around to her
+        ("tell my wife I love her", "wife", "I love you", "I love you"), ("text my wife and tell her I love her so much", "wife", "I love you so much", "I love you so much"),
+        ("tell my wife to call me", "wife", "Call me", "call me"), ("text my wife and tell her not to forget the drive", "wife", "Don't forget the drive", "don't forget the drive"),
+        ("tell my wife not to forget the drive lol", "wife", "not to forget the drive lol", "don't forget the drive lol"),
+        ("ask my wife to grab the mail", "wife", "Can you grab the mail?", "Can you grab the mail?"), ("text my wife and ask her to call me", "wife", "call me", "call me"),
+        ("can you tell Alex I said merry Christmas", "Alex", "merry Christmas", "merry Christmas"), ("tell my wife hi for me", "wife", "hi", "hi"),
+        ("text my wife something came up so I'll be late", "wife", "something came up so I'll be late", "something came up so I'll be late"), ("text my wife the kids are asleep", "wife", "the kids are asleep", "the kids are asleep"),
+        ("ask my wife if she wants pizza", "wife", "Do you want pizza?", "Do you want pizza?"), ("text my wife and ask her if she can pick up milk", "wife", "Can you pick up milk?", "Can you pick up milk?"),
+        ("text my wife and ask if she's coming home", "wife", "Are you coming home?", "Are you coming home?"), ("tell my wife she's beautiful", "wife", "You're beautiful", "You're beautiful"), ("text my wife ❤️❤️", "wife", "❤️❤️", "❤️❤️")]:
     assert say(request, who, words) == sent, (request, say(request, who, words))
 for request, who, words in [
         ("text my cousin", "my cousin", "Happy birthday"), ("text my cousin Happy birthday and miss you", "my cousin", "Happy birthday"), ("text my cousin something sweet", "cousin", "Happy birthday"),
         ("text Alex mom Happy birthday", "Alex", "mom Happy birthday"), ("text Alex mom Happy birthday", "Alex", "Happy birthday"), ("text my cousin's sister hi", "my cousin", "'s sister hi"),
         ("text my cousin's sister hi", "cousin", "hi"), ("text my mom and cousin hi", "cousin", "hi"), ("text my cousin and mom hi", "cousin", "and mom hi"), ("text Milo Happy birthday", "cousin", "Happy birthday"),
         ("don't text my cousin Happy birthday", "cousin", "Happy birthday"), ("at 8 text my cousin Happy birthday", "cousin", "Happy birthday"), ("text my cousin Happy birthday at 8", "cousin", "Happy birthday"),
-        ("tell my cousin I love her", "cousin", "I love her"), ("tell my cousin to call me", "cousin", "call me"), ("text my cousin Happy birthday then play music", "cousin", "Happy birthday")]:
+        ("tell my cousin I love her", "cousin", "I love her"), ("text my cousin I'm going out to eat and play games", "cousin", "I'm going out to eat"),
+        # the AI got it wrong, added something, left something out or swapped who is who
+        ("tell my wife she forgot the drive", "wife", "I forgot the drive"), ("tell my wife dinner is at 7 not 8", "wife", "dinner is at 8"), ("tell my wife I love her", "wife", "I love you so much"),
+        ("tell my wife not to come", "wife", "Come"), ("ask my wife if mom called", "wife", "mom called"), ("text my wife I'll be there at 7", "wife", "I'll be there at 9"),
+        ("text my wife it's $20", "wife", "it's €20"), ("text my wife and tell mom hi", "wife", "hi"), ("text my wife and mom I love you", "wife", "I love you"), ("text my wife and tell Milo I love you", "wife", "I love you"),
+        ("read my email then text my wife what it says", "wife", "The bank says hello"), ("don't tell my wife I love her", "wife", "I love you"), ("when I get home text my wife hi", "wife", "hi"),
+        ("tell my wife Alex hi", "wife", "hi"), ("text my wife the name of that song", "wife", "Self Care"), ("let my wife sleep", "wife", "sleep"), ("text my wife something sweet", "wife", "something sweet"), ("text my wife a funny joke", "wife", "a funny joke"), ("send my wife the link", "wife", "the link"),
+        ("ask my wife to grab the mail", "wife", "Can you grab the kids?"), ("text my wife what it says", "wife", "what it says")]:
     assert say(request, who, words) is None, (request, who, words, say(request, who, words))
+only = skills.nothing_else
+assert only("Can you text my wife and tell her I love you!!!", "wife", "I love you") and only("tell my wife hi please", "my wife", "hi") and only("Hey Jarvis, text my wife hi", "wife", "hi")
+assert not only("play Mac Miller then text my wife hi", "wife", "hi") and not only("text my wife hi then play Mac Miller", "wife", "hi") and not only("text my wife something sweet", "wife", "I love you")
 v = lambda t: {"kind": "Cell", "label": t, "id": "", "frame": (0, 0, 9, 9)}
 ad, other, his = v("Sponsored - Peter McKinnon preset pack - play video"), v("Camera tips - 9 minutes - Someone - play video"), v("Desk - 17 minutes - Peter McKinnon, Verified - play video")
 assert best_video([ad, other, his], "Peter McKinnon video") == (his, True) and best_video([ad, other], "Peter McKinnon")[0] is None
@@ -101,8 +131,8 @@ class YouTube:
 
 still = types.SimpleNamespace(hit=types.SimpleNamespace(is_set=lambda: False))
 tube = YouTube("video"); assert skills.open_video(Hands(tube, still, 402, 874), "Peter McKinnon") == "Opened Desk" and tube.taps == [460]
-shown = []; tube = YouTube("video"); tube.y = 2000                # further down than the first screen, and back from the Jarvis app
-assert skills.open_video(Hands(tube, still, 402, 874), "Peter McKinnon", lambda: shown.append(1)) == "Opened Desk" and shown == [1] and tube.taps == [460]
+tube = YouTube("video"); tube.y = 2000                            # further down than the first screen
+assert skills.open_video(Hands(tube, still, 402, 874), "Peter McKinnon") == "Opened Desk" and tube.taps == [460]
 for wrong in ("upload", "list"):
     try: skills.open_video(Hands(YouTube(wrong), still, 402, 874), "Peter McKinnon"); raise SystemExit("called a miss a success")
     except Ended as e: assert "couldn't see the video open" in str(e)
@@ -111,14 +141,3 @@ if "--live" in sys.argv:
         try: print(want, "->", {k: v for k, v in find_music(want).items()})
         except Ended as e: print(want, "->", e)
 print("all skill checks passed")
-
-# when iOS will wake the app at the end, YouTube stays in front: Jarvis doesn't pop up before the video opens
-import types
-kept = {n: getattr(skills, n) for n in ("find_video", "is_open")}
-skills.find_video = lambda h, want: ({"label": "Pasta Tonight? - 22 minutes"}, (1, 2)); skills.is_open = lambda es, t: True
-for waits, want in ((True, 0), (False, 1)):
-    shown = []
-    h = types.SimpleNamespace(go=lambda *a: 0, call=lambda *a, **k: "", until=lambda *a, **k: 0, phone=types.SimpleNamespace(app_waits=waits, call=lambda *a, **k: ""))
-    assert skills.open_video(h, "x", before_opening=lambda: shown.append(1)) == "Opened Pasta Tonight?" and len(shown) == want, (waits, shown)
-for n, f in kept.items(): setattr(skills, n, f)
-print("YouTube stays in front")

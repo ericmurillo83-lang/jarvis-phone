@@ -92,18 +92,18 @@ end, phone, seen = plan("check my email", 'email "unread"'); assert end == "2 un
 end, phone, seen = plan("check my email and play X", 'email "unread"', 'play "X"', 'done ""'); assert end == "2 unread emails:\nSECRET bill. Playing X" and "SECRET" not in seen
 end, phone, seen = plan("play X and email a@b.co saying hi", 'play "X"', 'draft "a@b.co" "Hi" "hi"'); assert end.startswith("Playing X. Written ('a@b.co'") and phone.title is None
 class Screen(agent.Phone):
-    def __init__(self, title=None, waits=False): super().__init__(); self.title, self.app_waits, self.front, self.left, self.did = title, waits, "com.apple.Preferences", agent.time.time() - 60, []
+    def __init__(self, title=None): super().__init__(); self.title, self.did = title, []
     def call(self, method, **p): self.did.append(method); return {}
-for screen, want in ((Screen("Your email"), ["open_url"]), (Screen(waits=True), []), (Screen(), ["open_url", "activate_app"])): agent.finish(screen, "ok"); assert screen.did == want, screen.did
+for screen, want in ((Screen("Your email"), ["open_url"]), (Screen(), [])): agent.finish(screen, "ok"); assert screen.did == want, screen.did
 skills.check_mail, skills.read_mail, skills.write_mail = keep
 agent.sum_up, agent.ask = real
 
 # ---- what the helper says reaches the job, and the process still ends cleanly
 import subprocess
-code = "import sys,threading,types,time; sys.path.insert(0,'pc'); import agent\nsaid=agent.lines(); print(next(said),flush=True)\np=types.SimpleNamespace(app_waits=False); s=agent.VolumeStop()\nthreading.Thread(target=agent.listen,args=(said,p,s),daemon=True).start()\ns.hit.wait(10); print(p.app_waits,s.why,flush=True)"
+code = "import sys,threading,types,time; sys.path.insert(0,'pc'); import agent\nsaid=agent.lines(); print(next(said),flush=True)\np=types.SimpleNamespace(); s=agent.VolumeStop()\nthreading.Thread(target=agent.listen,args=(said,p,s),daemon=True).start()\ns.hit.wait(10); print(s.why,flush=True)"
 proc = subprocess.Popen([sys.executable, "-B", "-c", code], cwd=brains.ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 proc.stdin.write('null\n'); proc.stdin.flush(); assert proc.stdout.readline().strip() == "null"
-proc.stdin.write('waited\nstop\n'); proc.stdin.flush(); assert proc.stdout.readline().strip() == "True you stopped it"
+proc.stdin.write('waited\nstop\n'); proc.stdin.flush(); assert proc.stdout.readline().strip() == "you stopped it"
 proc.wait(15); assert proc.returncode == 0, proc.stderr.read()[-300:]
 print("all AI and email checks passed")
 

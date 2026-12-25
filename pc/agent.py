@@ -45,7 +45,6 @@ GENERIC = {"mode", "on", "off", "turn", "switch", "use", "show", "allow", "enabl
            "a", "an", "and", "or", "to", "for", "in", "of", "with", "when", "is", "it"}
 LOOKS = {"page_source", "device_info", "find_element"}      # only reading, so safe to try again after a dropped connection
 HOLD_S = 0.9
-BADGE_S = 15
 BRAIN, WHO, JOB = "home", "", {}          # who thinks, for whom, and what this job has cost so far
 OPENED = "Jarvis was opened, so I stopped."
 
@@ -93,8 +92,6 @@ class Phone:
         self.may_send = False       # only a real request may send a text; tests stop and ask
         self.in_app = False         # asked from the Jarvis app, which wants to hear before a video takes over the screen
         self.gone = False           # iCTRL is off: nothing more to do or to switch off (each try would take 2.6 s)
-        self.front, self.left = None, None      # the last app it opened, and when the Jarvis app last left the screen
-        self.app_waits = False      # iOS will wake the Jarvis app when this job ends, so it can clear its own badge
         self.found = []             # what it played or opened: a song or video title is never a question
         self.title = None           # the answer is something to read in the Jarvis app, under this heading
 
@@ -195,11 +192,6 @@ class Phone:
     def call(self, method, **params):
         if self.gone:
             raise Ended("Jarvis was turned off, so I stopped.")
-        if method == "open_url" and params["url"].startswith("jarvis-phone:"):
-            self.left = None
-        elif method in ("launch_app", "activate_app", "open_url"):
-            self.front = params.get("bundle_id") or (skills.SMS if params["url"].startswith("sms:") else self.front)
-            self.left = self.left or time.time()
         try:
             try:
                 r = ictrl.device_call(self.host, method, params, timeout=30)
@@ -510,7 +502,8 @@ def steps(phone, stop, instruction, did):
                 texted.add(to.lower())
                 tell("step", f"Texting {to}")
                 did[verb, to.lower()] = result = skills.send_text(hands, to, words)
-                if single(instruction):
+                phone.found.append(result)
+                if single(instruction) or skills.nothing_else(instruction, *arg):
                     return result
                 history.append(f"- finished: {result}")
                 app, front, changed = HOME, "Home Screen", True
@@ -537,8 +530,8 @@ def steps(phone, stop, instruction, did):
                 tell("step", f"Finding {arg}")
                 if verb == "play":
                     result = skills.play_music(hands, arg)
-                else:                                       # tell the Jarvis app first, so the video can stay in front
-                    result = skills.open_video(hands, arg, before_opening=(lambda: phone.badge("done")) if phone.in_app else None)
+                else:
+                    result = skills.open_video(hands, arg)
                 did[verb, arg.lower()] = result
                 phone.found.append(result)
                 history.append(f"- finished: {result}")
@@ -610,7 +603,8 @@ def steps(phone, stop, instruction, did):
 
 
 def own_words(answer, found):
-    """The answer without the titles in it: "Opened Which Country Makes the #1 Pasta Tonight?" asks nothing."""
+    """The answer without the titles and texts in it: "Opened Which Country Makes the #1 Pasta Tonight?" asks nothing, and
+    "Sent to Alex: I can't wait to see you" is no problem."""
     for result in found:
         for title in (result, result.partition(" ")[2]):
             answer = answer.replace(title, "") if title else answer
@@ -623,24 +617,15 @@ def needs_him(answer):
 
 
 def finish(phone, answer):
-    """How a job leaves the screen. The rule: finished means stay right there and switch off.
+    """How a job leaves the screen. The rule: finished means switch off and stay right there, never back to the app.
 
-    answer is None when it stopped or waits for a yes; then, as with a question, the Jarvis app comes up to say so.
-    So does an answer that is there to be read, like the email. Otherwise that app can only clear its badge for about 22
-    seconds after leaving the screen, unless iOS is holding its request for the end of this job (app_waits). Failing that,
-    after a longer job it is shown for a moment and the finished screen comes back; never over a video, which has its own
-    early turn (open_video).
+    The Jarvis app only comes up when it has to tell something: answer is None when it stopped or waits for a yes, and
+    otherwise it is a question, a problem, or something to read, like the email. It clears its own badge: iOS holds its
+    request to the PC (/wait) and wakes it, off screen, when the job ends.
     """
     if answer is None or phone.title or needs_him(own_words(answer, getattr(phone, "found", ()))):
         if not phone.badge("done"):
             phone.call("home")
-    elif phone.app_waits:
-        return
-    elif phone.front and phone.left and phone.front != skills.YT and time.time() - phone.left > BADGE_S:
-        there = phone.front
-        phone.badge("done")
-        if "failed" in phone.call("activate_app", bundle_id=there):
-            phone.call("launch_app", bundle_id=there)
 
 
 def send_ready(phone, stop, ready):
@@ -650,7 +635,9 @@ def send_ready(phone, stop, ready):
     if info.get("system", {}).get("screen_locked"):
         raise Ended("the phone is locked, so I sent nothing")
     tell("step", f"Texting {ready['to']}")
-    return skills.send_text(skills.Hands(phone, stop, info["screen_width"], info["screen_height"]), ready["to"], ready["words"])
+    result = skills.send_text(skills.Hands(phone, stop, info["screen_width"], info["screen_height"]), ready["to"], ready["words"])
+    phone.found.append(result)
+    return result
 
 
 def lines():
@@ -666,8 +653,6 @@ def listen(said, phone, stop):
         if line == "stop":
             stop.why = "you stopped it"
             stop.hit.set()
-        elif line == "waited":
-            phone.app_waits = True
 
 
 def main():
