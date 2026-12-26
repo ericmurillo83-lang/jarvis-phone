@@ -86,6 +86,28 @@ def contact(who):
     return book.get(key.lower(), key)
 
 
+def called(to):
+    """What the owner of this phone calls that contact, so "my husband Sam" is one person. The contact's full name is only used
+    when there are no nicknames: it can hold everyday words ("my", "forever") that could just as well start the message."""
+    try:
+        book = json.loads((config.DATA / "contacts.json").read_text("utf-8")).get(WHO or "me", {})
+    except (OSError, ValueError):
+        book = {}
+    return " ".join(k for k, name in book.items() if name == to and k != to.lower()) or to
+
+
+def whole_names(instruction, actions):
+    """The brain likes to shorten a long contact name. If the request has the full name, that is who it is for."""
+    try:
+        book = json.loads((config.DATA / "contacts.json").read_text("utf-8")).get(WHO or "me", {})
+    except (OSError, ValueError):
+        return actions
+    parts = lambda name: {t for t, *_ in skills.cut_up(name)}
+    asked = " ".join(t for t, *_ in skills.cut_up(instruction))
+    full = lambda who: next((n for n in set(book.values()) if parts(who) <= parts(n) and f' {" ".join(t for t, *_ in skills.cut_up(n))} ' in f" {asked} "), who)
+    return [(v, (full(a[0]), a[1])) if v == "text" and a else (v, a) for v, a in actions]
+
+
 class Phone:
     def __init__(self):
         self.host, self.fwd, self.route = None, None, None
@@ -233,8 +255,8 @@ class VolumeStop(threading.Thread):
         self.why = "you held volume down, so I stopped"
 
     def run(self):
-        for via in ([], ["--mobdev2-host", HOSTS.get("wifi", "")]):
-            if via and not via[1]:
+        for via in (Phone.cable(), ["--mobdev2-host", HOSTS.get("wifi", "")]):     # this phone's button, not another one's on the cable
+            if via is None or (via and not via[1]):
                 continue
             self.proc = subprocess.Popen(PMD + ["syslog", "live", "-pn", "backboardd"] + via, stdout=subprocess.PIPE,
                                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", env=ENV)
@@ -386,7 +408,7 @@ def whole_plan(instruction, actions):
     rest = instruction
     for verb, arg in actions:                               # an "and" inside the message is not another thing to do
         if verb == "text":
-            words = arg and skills.said_exactly(instruction, *arg, contact(arg[0]))
+            words = arg and skills.said_exactly(instruction, *arg, called(contact(arg[0])))
             if not words:
                 return False
             rest = rest.replace(words, " it ")
@@ -503,7 +525,7 @@ def steps(phone, stop, instruction, did):
         got = ahead or ask(picture(instruction, history, front, lines))
         if "error" in got:
             raise Ended(f"{thinker} didn't answer ({got['error']})" if BRAIN == "home" else got["error"])
-        actions = parse(got["text"])
+        actions = whole_names(instruction, parse(got["text"]))
         print(f"step {step} [{front}, {len(names)} items, brain {time.time() - t:.1f}s]: "
               + " | ".join(v if v in ("text", "draft") else f"{v} {a}".strip() for v, a in actions), flush=True) if not EVENTS else None
         if not actions:
@@ -557,14 +579,14 @@ def steps(phone, stop, instruction, did):
                 if not arg or len(arg[1]) > 280:
                     raise Ended("I need to know who to text and what to say")
                 to = contact(arg[0])
-                words = skills.said_exactly(instruction, *arg, to)
+                words = skills.said_exactly(instruction, *arg, called(to))
                 if not (phone.may_send and words):
                     raise NeedsYes(to, arg[1])
                 texted.add(to.lower())
                 tell("step", f"Texting {to}")
                 did[verb, to.lower()] = result = skills.send_text(hands, to, words)
                 phone.found.append(result)
-                if single(instruction) or skills.nothing_else(instruction, *arg, to):
+                if single(instruction) or skills.nothing_else(instruction, *arg, called(to)):
                     return result
                 history.append(f"- finished: {result}")
                 app, front, changed = HOME, "Home Screen", True

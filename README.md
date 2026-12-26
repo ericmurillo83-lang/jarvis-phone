@@ -33,7 +33,7 @@ Jarvis opens the apps, taps, types, finishes, and lets go. It works out on 5G wi
 </div>
 
 > [!NOTE]
-> This is a beta. So far it has only been tested on one iPhone, on iOS 27. Trying it on yours and [telling us how it went](../../issues) is the best way to help.
+> This is a beta. Jarvis works on our own two iPhones, both on iOS 27. The step-by-step setup is brand new: its parts are tested, but nobody has gone through all of it on an iPhone yet. If you try it, please [tell us how it went](../../issues).
 
 ## What you need
 

@@ -76,7 +76,7 @@ class Filled(Messages):
             f"TextField, label: 'To:', id: 'To:', value: '{self.who}{self.extra}', {{{{30, 142}}, {{347, 54}}}}", f"Button, label: '{self.who}', {{{{54, 155}}, {{121, 26}}}}",
             *([f"Button, label: '{self.extra[2:]}', {{{{180, 155}}, {{121, 26}}}}"] if self.extra else []),
             f"TextField, label: 'iMessage', id: 'messageBodyField', value: '{self.words if self.late < 0 else ''}', {{{{79, 514}}, {{262, 43}}}}", "Button, label: 'Send', id: 'sendButton', {{341, 521}, {38, 28}}"])}
-for who, late, extra, typed in (("Cousin Alex", 0, "", False), ("Cousin Alex , +16615550100", 3, "", False), ("Alex mom", 0, "", True), ("Cousin Alex", 0, ", Loki", True)):
+for who, late, extra, typed in (("Cousin Alex", 0, "", False), ("Cousin Alex , +15555550100", 3, "", False), ("Alex mom", 0, "", True), ("Cousin Alex", 0, ", Loki", True)):
     phone = Filled(who, late, extra)
     done = send_text(Hands(phone, types.SimpleNamespace(hit=types.SimpleNamespace(is_set=lambda: False)), 402, 874), "Cousin Alex", "Happy birthday")
     assert done == "Sent to Cousin Alex: Happy birthday" and phone.sent == 1 and ("type" in phone.steps) == typed, (who, extra, phone.steps)

@@ -211,5 +211,21 @@ agent.use_phone("somebody"); assert not agent.HOSTS and not agent.Phone().find()
 try: agent.Phone().start(); assert False
 except agent.Ended as e: assert "isn't set up" in str(e)
 agent.WHO = "alex"; assert agent.contact("my cousin") == "cousin"       # one person's nicknames are theirs alone
+
+# a contact name with everyday words in it must not swallow the start of a message
+book = pretend.config.load("contacts.json")
+sam = "always my favorite Sam"
+pretend.config.save("contacts.json", {**book, "alex": {"brother": sam, "sam": sam, "brother sam": sam, sam.lower(): sam}})
+for asked, who, words, sent in (
+        ("Text my brother I'm on my way", "brother", "I'm on my way", "I'm on my way"),
+        ("Text my brother Sam dinner is ready", "brother", "dinner is ready", "dinner is ready"),
+        ("Text always my favorite Sam good night", sam, "good night", "good night"),
+        ("Text my brother my phone is about to die", "brother", "phone is about to die", None),       # the brain cut a word: ask first
+        ("Text Sam's mom happy birthday", "Sam", "happy birthday", None)):
+    got = agent.skills.said_exactly(asked, who, words, agent.called(agent.contact(who)))
+    assert got == sent, (asked, got)
+whole = lambda asked, who: agent.whole_names(asked, [("play", "x"), ("text", (who, "hi")), ("text", None)])[1][1][0]
+assert whole("Text always my favorite Sam hi", "Sam") == sam and whole("Text Uncle Sam hi", "Sam") == "Sam" and whole("Text my brother hi", "brother") == "brother"
+pretend.config.save("contacts.json", book)
 agent.PHONES, agent.HOSTS, agent.WHO = kept
 print("each phone is its own")
